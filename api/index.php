@@ -5,6 +5,10 @@ use Illuminate\Http\Request;
 
 define('LARAVEL_START', microtime(true));
 
+if (empty($_SERVER['REMOTE_ADDR'])) {
+    $_SERVER['REMOTE_ADDR'] = '127.0.0.1';
+}
+
 // Vercel's /var/task filesystem is read-only; redirect writable Laravel paths to /tmp.
 $tmpStorage = '/tmp/storage';
 $tmpBootstrapCache = '/tmp/bootstrap/cache';
