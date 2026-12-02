@@ -2,17 +2,22 @@
 <html lang="en" class="h-full bg-slate-100">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#059669">
+    <meta name="apple-mobile-web-app-capable" content="yes">
     <title>Login - WeBotApp Kirana Manager</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <style>
-        body { font-family: 'Inter', sans-serif; }
+        body { font-family: 'Inter', sans-serif; -webkit-tap-highlight-color: transparent; }
+        @media (max-width: 1023px) {
+            input, select, textarea { font-size: 16px !important; }
+        }
     </style>
 </head>
-<body class="h-full flex items-center justify-center py-8 px-4 sm:px-6 lg:px-8 bg-slate-100 text-slate-800 text-sm">
+<body class="min-h-[100dvh] flex items-center justify-center py-6 px-4 sm:px-6 lg:px-8 bg-slate-100 text-slate-800 text-sm">
     <div class="max-w-md w-full space-y-6">
         <!-- Brand Header -->
         <div class="text-center">
@@ -66,7 +71,7 @@
                 </div>
 
                 <button type="submit"
-                        class="w-full py-2 px-4 border border-transparent rounded text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 focus:outline-none focus:ring-2 focus:ring-offset-1 focus:ring-emerald-500 transition-colors shadow-sm">
+                        class="w-full py-2.5 px-4 border border-transparent rounded text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 focus:outline-none focus:ring-2 focus:ring-offset-1 focus:ring-emerald-500 transition-colors shadow-sm">
                     Sign In to Store
                 </button>
             </form>

@@ -73,7 +73,7 @@
         </div>
 
         <!-- Items Table -->
-        <div class="border border-slate-200 rounded overflow-hidden">
+        <div class="border border-slate-200 rounded overflow-x-auto">
             <table class="w-full text-left text-xs">
                 <thead class="bg-slate-50 text-slate-600 border-b border-slate-200">
                     <tr>

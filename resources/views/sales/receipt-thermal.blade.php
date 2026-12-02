@@ -102,8 +102,8 @@
         @endif
         @if($sale->tax_amount > 0)
             <tr>
-                <td class="text-left">GST Amount:</td>
-                <td class="text-right">₹{{ number_format($sale->tax_amount, 2) }}</td>
+                <td class="text-left">CGST + SGST:</td>
+                <td class="text-right">₹{{ number_format($sale->tax_amount / 2, 2) }} + ₹{{ number_format($sale->tax_amount / 2, 2) }}</td>
             </tr>
         @endif
         @if($sale->additional_charges > 0)
@@ -133,6 +133,23 @@
             @endif
         @endif
     </table>
+
+    @php
+        $mrpSavings = 0.0;
+        foreach ($sale->items as $it) {
+            if ((float) $it->mrp > (float) $it->unit_price) {
+                $mrpSavings += ((float) $it->mrp - (float) $it->unit_price) * (float) $it->quantity;
+            }
+            $mrpSavings += (float) $it->discount_amount;
+        }
+        $mrpSavings += (float) $sale->discount_amount;
+    @endphp
+    @if($mrpSavings > 0.01)
+        <div class="dashed-border"></div>
+        <div class="text-center font-bold" style="font-size: 11px; padding: 2px 0;">
+            ** YOU SAVED ₹{{ number_format($mrpSavings, 2) }} ON MRP **
+        </div>
+    @endif
 
     <div class="dashed-border"></div>
 

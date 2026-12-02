@@ -65,11 +65,13 @@ class User extends Authenticatable
         return match ($module) {
             'pos' => true, // all active users can do POS billing
             'sales' => true,
+            'sale_cancel' => in_array($this->role, ['manager']),
+            'shifts' => in_array($this->role, ['manager', 'cashier']),
             'customers', 'udhaar' => true,
             'products', 'inventory', 'categories' => in_array($this->role, ['manager', 'inventory']),
             'purchases', 'suppliers' => in_array($this->role, ['manager']),
             'returns' => true,
-            'expenses' => in_array($this->role, ['manager']),
+            'expenses', 'payments' => in_array($this->role, ['manager']),
             'reports' => in_array($this->role, ['manager']),
             'users', 'settings' => false,
             default => true,

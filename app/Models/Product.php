@@ -19,6 +19,7 @@ class Product extends Model
         'image',
         'purchase_price',
         'selling_price',
+        'min_selling_price',
         'mrp',
         'gst_rate',
         'unit',
@@ -28,11 +29,13 @@ class Product extends Model
         'batch_number',
         'expiry_date',
         'is_active',
+        'is_quick_item',
     ];
 
     protected $casts = [
         'purchase_price' => 'decimal:2',
         'selling_price' => 'decimal:2',
+        'min_selling_price' => 'decimal:2',
         'mrp' => 'decimal:2',
         'gst_rate' => 'decimal:2',
         'opening_stock' => 'decimal:3',
@@ -41,6 +44,7 @@ class Product extends Model
         'expiry_date' => 'date',
         'additional_barcodes' => 'array',
         'is_active' => 'boolean',
+        'is_quick_item' => 'boolean',
     ];
 
     public function category(): BelongsTo
@@ -65,17 +69,73 @@ class Product extends Model
 
     public function isNearingExpiry(int $days = 30): bool
     {
-        if (!$this->expiry_date) {
+        if (! $this->expiry_date) {
             return false;
         }
+
         return $this->expiry_date->isFuture() && $this->expiry_date->diffInDays(now()) <= $days;
     }
 
     public function isExpired(): bool
     {
-        if (!$this->expiry_date) {
+        if (! $this->expiry_date) {
             return false;
         }
+
         return $this->expiry_date->isPast();
+    }
+
+    public function hasBargainLimit(): bool
+    {
+        return $this->min_selling_price !== null;
+    }
+
+    public function maxBargainDiscount(): float
+    {
+        if ($this->min_selling_price === null) {
+            return 0.0;
+        }
+
+        return max(0.0, round((float) $this->selling_price - (float) $this->min_selling_price, 2));
+    }
+
+    /**
+     * Find an active product matching primary barcode, SKU, or additional barcodes.
+     */
+    public static function findByAnyBarcode(string $code, bool $activeOnly = true): ?self
+    {
+        $code = trim($code);
+        if ($code === '') {
+            return null;
+        }
+
+        $query = static::query();
+        if ($activeOnly) {
+            $query->where('is_active', true);
+        }
+
+        $direct = (clone $query)
+            ->where(function ($q) use ($code) {
+                $q->where('barcode', $code)
+                    ->orWhere('sku', $code);
+            })
+            ->first();
+
+        if ($direct) {
+            return $direct;
+        }
+
+        $jsonCandidates = (clone $query)
+            ->whereNotNull('additional_barcodes')
+            ->where('additional_barcodes', 'like', "%{$code}%")
+            ->get();
+
+        foreach ($jsonCandidates as $candidate) {
+            if (is_array($candidate->additional_barcodes) && in_array($code, $candidate->additional_barcodes, true)) {
+                return $candidate;
+            }
+        }
+
+        return null;
     }
 }

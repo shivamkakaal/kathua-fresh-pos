@@ -98,8 +98,8 @@
                 @endif
                 @if($sale->tax_amount > 0)
                 <div class="flex justify-between text-slate-600">
-                    <span>Tax (GST):</span>
-                    <span class="font-mono">₹{{ number_format($sale->tax_amount, 2) }}</span>
+                    <span>CGST / SGST:</span>
+                    <span class="font-mono">₹{{ number_format($sale->tax_amount / 2, 2) }} + ₹{{ number_format($sale->tax_amount / 2, 2) }}</span>
                 </div>
                 @endif
                 @if($sale->additional_charges > 0)
@@ -124,6 +124,22 @@
                 @endif
             </div>
         </div>
+
+        @php
+            $mrpSavings = 0.0;
+            foreach ($sale->items as $it) {
+                if ((float) $it->mrp > (float) $it->unit_price) {
+                    $mrpSavings += ((float) $it->mrp - (float) $it->unit_price) * (float) $it->quantity;
+                }
+                $mrpSavings += (float) $it->discount_amount;
+            }
+            $mrpSavings += (float) $sale->discount_amount;
+        @endphp
+        @if($mrpSavings > 0.01)
+            <div class="mt-4 p-2 bg-emerald-50 border border-emerald-200 rounded text-center text-xs font-bold text-emerald-800">
+                Total Customer Savings on MRP: ₹{{ number_format($mrpSavings, 2) }}
+            </div>
+        @endif
 
         <!-- Footer -->
         <div class="mt-8 pt-4 border-t border-slate-200 text-center text-xs text-slate-500">

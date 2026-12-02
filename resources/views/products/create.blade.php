@@ -22,15 +22,28 @@
         @csrf
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div class="sm:col-span-2">
-                <label class="block font-medium text-slate-700 mb-1">Product Name *</label>
-                <input type="text" name="name" value="{{ old('name') }}" required placeholder="e.g. Aashirvaad Shudh Chakki Atta 5kg"
-                       class="w-full px-2.5 py-1.5 border border-slate-300 rounded focus:ring-1 focus:ring-emerald-500">
+                <label class="block font-medium text-slate-700 mb-1">Barcode</label>
+                <div class="flex items-center gap-1.5">
+                    <input type="text" name="barcode" id="barcodeInput" value="{{ old('barcode') }}" placeholder="Scan or enter barcode"
+                           onchange="lookupProductBarcode(this.value)"
+                           class="w-full min-w-0 flex-1 px-2.5 py-1.5 border border-slate-300 rounded font-mono">
+                    <button type="button" onclick="lookupProductBarcode()"
+                            class="shrink-0 px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-700 rounded text-xs font-semibold">
+                        Check
+                    </button>
+                    <button type="button" onclick="openProductCameraScanner()"
+                            class="shrink-0 px-3 py-1.5 bg-slate-800 hover:bg-slate-900 text-white rounded text-xs font-semibold flex items-center gap-1">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"></path><path stroke-linecap="round" stroke-linejoin="round" d="M15 13a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+                        <span>Scan</span>
+                    </button>
+                </div>
+                <div id="barcodeLookupResult" class="hidden"></div>
             </div>
 
-            <div>
-                <label class="block font-medium text-slate-700 mb-1">Barcode</label>
-                <input type="text" name="barcode" value="{{ old('barcode') }}" placeholder="Scan or enter barcode"
-                       class="w-full px-2.5 py-1.5 border border-slate-300 rounded font-mono">
+            <div class="sm:col-span-2">
+                <label class="block font-medium text-slate-700 mb-1">Product Name *</label>
+                <input type="text" name="name" id="productNameInput" value="{{ old('name') }}" required placeholder="e.g. Aashirvaad Shudh Chakki Atta 5kg"
+                       class="w-full px-2.5 py-1.5 border border-slate-300 rounded focus:ring-1 focus:ring-emerald-500">
             </div>
 
             <div>
@@ -51,7 +64,7 @@
 
             <div>
                 <label class="block font-medium text-slate-700 mb-1">Brand</label>
-                <select name="brand_id" class="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white">
+                <select name="brand_id" id="productBrandSelect" class="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white">
                     <option value="">-- Select Brand --</option>
                     @foreach($brands as $b)
                         <option value="{{ $b->id }}" {{ old('brand_id') == $b->id ? 'selected' : '' }}>{{ $b->name }}</option>
@@ -61,7 +74,7 @@
 
             <div>
                 <label class="block font-medium text-slate-700 mb-1">Unit of Measurement *</label>
-                <select name="unit" required class="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white">
+                <select name="unit" id="productUnitSelect" required class="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white">
                     <option value="pc" {{ old('unit') === 'pc' ? 'selected' : '' }}>Piece (pc)</option>
                     <option value="pkt" {{ old('unit') === 'pkt' ? 'selected' : '' }}>Packet (pkt)</option>
                     <option value="kg" {{ old('unit') === 'kg' ? 'selected' : '' }}>Kilogram (kg - weight)</option>
@@ -93,8 +106,15 @@
 
             <div>
                 <label class="block font-medium text-slate-700 mb-1">Selling Price (₹) *</label>
-                <input type="number" step="0.5" min="0" name="selling_price" value="{{ old('selling_price', 0) }}" required
+                <input type="number" step="0.5" min="0" name="selling_price" id="sellingPriceInput" value="{{ old('selling_price', 0) }}" required
                        class="w-full px-2.5 py-1.5 border border-slate-300 rounded font-mono font-bold text-emerald-700">
+            </div>
+
+            <div>
+                <label class="block font-medium text-slate-700 mb-1">Min Bargain Price (₹) <span class="text-[10px] text-slate-400 font-normal">(optional)</span></label>
+                <input type="number" step="0.5" min="0" name="min_selling_price" id="minSellingPriceInput" value="{{ old('min_selling_price') }}" placeholder="e.g. 270 (leave blank for no limit)"
+                       class="w-full px-2.5 py-1.5 border border-slate-300 rounded font-mono text-amber-700">
+                <p id="bargainPreviewText" class="text-[10px] text-slate-500 mt-1"></p>
             </div>
 
             <div>
@@ -122,8 +142,22 @@
             </div>
 
             <div class="sm:col-span-2">
+                <label class="block font-medium text-slate-700 mb-1">Additional Barcodes <span class="text-[10px] text-slate-400 font-normal">(optional, comma-separated for new pack batches)</span></label>
+                <input type="text" name="additional_barcodes_text" value="{{ old('additional_barcodes_text') }}" placeholder="e.g. 890103000002, 890103000003"
+                       class="w-full px-2.5 py-1.5 border border-slate-300 rounded font-mono">
+            </div>
+
+            <div class="sm:col-span-2">
                 <label class="block font-medium text-slate-700 mb-1">Description / Notes</label>
                 <textarea name="description" rows="2" class="w-full px-2.5 py-1.5 border border-slate-300 rounded">{{ old('description') }}</textarea>
+            </div>
+
+            <div class="sm:col-span-2">
+                <label class="flex items-center gap-2">
+                    <input type="checkbox" name="is_quick_item" value="1" {{ old('is_quick_item') ? 'checked' : '' }}
+                           class="rounded text-emerald-600 focus:ring-emerald-500">
+                    <span class="font-medium text-slate-800">Pin to POS Quick Tap Bar (recommended for loose / daily fast-moving items)</span>
+                </label>
             </div>
         </div>
 
@@ -135,4 +169,39 @@
         </div>
     </form>
 </div>
+
+<script>
+    (function () {
+        const sellEl = document.getElementById('sellingPriceInput');
+        const minEl = document.getElementById('minSellingPriceInput');
+        const previewEl = document.getElementById('bargainPreviewText');
+        if (!sellEl || !minEl || !previewEl) return;
+
+        function updatePreview() {
+            const sell = parseFloat(sellEl.value);
+            const rawMin = minEl.value.trim();
+            if (rawMin === '') {
+                previewEl.textContent = 'No bargain floor set.';
+                previewEl.className = 'text-[10px] text-slate-400 mt-1';
+                return;
+            }
+            const min = parseFloat(rawMin);
+            if (!isNaN(sell) && !isNaN(min)) {
+                if (min > sell) {
+                    previewEl.textContent = 'Min bargain price cannot exceed selling price.';
+                    previewEl.className = 'text-[10px] text-red-600 font-semibold mt-1';
+                } else {
+                    const maxOff = Math.max(0, sell - min).toFixed(2);
+                    previewEl.textContent = `Max bargain off allowed: ₹${maxOff} per unit`;
+                    previewEl.className = 'text-[10px] text-amber-700 font-semibold mt-1';
+                }
+            }
+        }
+
+        sellEl.addEventListener('input', updatePreview);
+        minEl.addEventListener('input', updatePreview);
+        updatePreview();
+    })();
+</script>
+@include('products._barcode-scanner', ['enableLookup' => true])
 @endsection

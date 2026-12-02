@@ -21,7 +21,7 @@
     <!-- Tabs or Two sections: Customer Returns and Supplier Returns -->
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <!-- Sales Returns -->
-        <div class="bg-white rounded border border-slate-200 shadow-sm overflow-hidden">
+        <div class="min-w-0 bg-white rounded border border-slate-200 shadow-sm overflow-hidden">
             <div class="p-3 border-b border-slate-200 bg-emerald-50/50 flex items-center justify-between">
                 <h4 class="text-xs font-bold text-slate-900 uppercase">Customer Sales Returns</h4>
                 <a href="{{ route('returns.create.sale') }}" class="text-xs text-emerald-700 hover:underline font-semibold">+ New Return</a>
@@ -59,7 +59,7 @@
         </div>
 
         <!-- Purchase Returns -->
-        <div class="bg-white rounded border border-slate-200 shadow-sm overflow-hidden">
+        <div class="min-w-0 bg-white rounded border border-slate-200 shadow-sm overflow-hidden">
             <div class="p-3 border-b border-slate-200 bg-blue-50/50 flex items-center justify-between">
                 <h4 class="text-xs font-bold text-slate-900 uppercase">Supplier Purchase Returns</h4>
                 <a href="{{ route('returns.create.purchase') }}" class="text-xs text-blue-700 hover:underline font-semibold">+ New Return</a>

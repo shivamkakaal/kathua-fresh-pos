@@ -48,7 +48,7 @@
         <!-- Items Table -->
         <div>
             <h4 class="font-bold text-slate-900 uppercase text-[11px] mb-2">Received Goods</h4>
-            <div class="border border-slate-200 rounded overflow-hidden">
+            <div class="border border-slate-200 rounded overflow-x-auto">
                 <table class="w-full text-left text-xs border-collapse">
                     <thead class="bg-slate-50 text-slate-600 border-b border-slate-200">
                         <tr>

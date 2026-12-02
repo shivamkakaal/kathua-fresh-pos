@@ -12,7 +12,7 @@
                 {{ \App\Models\Setting::get('shop_name', 'Kirana Manager') }} &bull; Today's Business Overview
             </p>
         </div>
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
             <a href="{{ route('pos') }}" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-xs font-semibold shadow-sm flex items-center gap-1.5 transition-colors">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"></path></svg>
                 Open POS Counter (F2)
@@ -178,7 +178,7 @@
     <!-- Monthly Sales Chart & Quick Stats Section -->
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <!-- Sales Chart (Lightweight SVG Bar Chart) -->
-        <div class="lg:col-span-2 bg-white p-4 rounded border border-slate-200 shadow-sm">
+        <div class="lg:col-span-2 min-w-0 bg-white p-4 rounded border border-slate-200 shadow-sm">
             <div class="flex items-center justify-between mb-3 border-b border-slate-100 pb-2">
                 <div>
                     <h4 class="text-xs font-bold text-slate-900 uppercase tracking-wider">Monthly Sales Performance</h4>
@@ -190,7 +190,8 @@
             </div>
 
             <!-- Visual Bar Chart -->
-            <div class="h-44 flex items-end justify-between gap-3 pt-6 pb-2 px-2">
+            <div class="overflow-x-auto">
+                <div class="h-44 min-w-[280px] flex items-end justify-between gap-1.5 sm:gap-3 pt-6 pb-2 px-1 sm:px-2">
                 @php
                     $maxSale = max(array_column($monthlySalesData, 'total')) ?: 1;
                 @endphp
@@ -209,11 +210,12 @@
                         </div>
                     </div>
                 @endforeach
+                </div>
             </div>
         </div>
 
         <!-- Fast Actions & Store Quick Status -->
-        <div class="bg-white p-4 rounded border border-slate-200 shadow-sm flex flex-col justify-between">
+        <div class="min-w-0 bg-white p-4 rounded border border-slate-200 shadow-sm flex flex-col justify-between">
             <div>
                 <h4 class="text-xs font-bold text-slate-900 uppercase tracking-wider mb-2 border-b border-slate-100 pb-2">
                     Quick Counter Actions
@@ -221,40 +223,40 @@
                 <div class="space-y-2 mt-3">
                     <a href="{{ route('pos') }}" class="flex items-center justify-between p-2 rounded border border-emerald-200 bg-emerald-50/60 hover:bg-emerald-100 transition-colors">
                         <div class="flex items-center gap-2">
-                            <span class="w-6 h-6 rounded bg-emerald-600 text-white flex items-center justify-center font-bold text-xs">₹</span>
+                            <span class="w-6 h-6 rounded bg-emerald-600 text-white flex items-center justify-center font-bold text-xs shrink-0">₹</span>
                             <div>
                                 <p class="text-xs font-bold text-emerald-900">Start POS Sale</p>
                                 <p class="text-[10px] text-emerald-700">Scan barcode or search product</p>
                             </div>
                         </div>
-                        <span class="text-[10px] font-mono bg-emerald-200 text-emerald-800 px-1.5 py-0.5 rounded font-bold">F2</span>
+                        <span class="text-[10px] font-mono bg-emerald-200 text-emerald-800 px-1.5 py-0.5 rounded font-bold shrink-0">F2</span>
                     </a>
 
                     <a href="{{ route('udhaar.index') }}" class="flex items-center justify-between p-2 rounded border border-slate-200 hover:bg-slate-50 transition-colors">
                         <div class="flex items-center gap-2">
-                            <span class="w-6 h-6 rounded bg-amber-500 text-white flex items-center justify-center font-bold text-xs">K</span>
+                            <span class="w-6 h-6 rounded bg-amber-500 text-white flex items-center justify-center font-bold text-xs shrink-0">K</span>
                             <div>
                                 <p class="text-xs font-bold text-slate-800">Receive Customer Udhaar</p>
                                 <p class="text-[10px] text-slate-500">Record cash/UPI Khata payment</p>
                             </div>
                         </div>
-                        <span class="text-slate-400 text-xs">&rarr;</span>
+                        <span class="text-slate-400 text-xs shrink-0">&rarr;</span>
                     </a>
 
                     <a href="{{ route('purchases.create') }}" class="flex items-center justify-between p-2 rounded border border-slate-200 hover:bg-slate-50 transition-colors">
                         <div class="flex items-center gap-2">
-                            <span class="w-6 h-6 rounded bg-blue-500 text-white flex items-center justify-center font-bold text-xs">P</span>
+                            <span class="w-6 h-6 rounded bg-blue-500 text-white flex items-center justify-center font-bold text-xs shrink-0">P</span>
                             <div>
                                 <p class="text-xs font-bold text-slate-800">Add Supplier Inward Bill</p>
                                 <p class="text-[10px] text-slate-500">Receive goods and auto update stock</p>
                             </div>
                         </div>
-                        <span class="text-slate-400 text-xs">&rarr;</span>
+                        <span class="text-slate-400 text-xs shrink-0">&rarr;</span>
                     </a>
 
                     <a href="{{ route('expenses.index') }}" class="flex items-center justify-between p-2 rounded border border-slate-200 hover:bg-slate-50 transition-colors">
                         <div class="flex items-center gap-2">
-                            <span class="w-6 h-6 rounded bg-rose-500 text-white flex items-center justify-center font-bold text-xs">E</span>
+                            <span class="w-6 h-6 rounded bg-rose-500 text-white flex items-center justify-center font-bold text-xs shrink-0">E</span>
                             <div>
                                 <p class="text-xs font-bold text-slate-800">Record Daily Expense</p>
                                 <p class="text-[10px] text-slate-500">Rent, electricity, packaging, tea</p>
@@ -275,7 +277,7 @@
     <!-- Recent Sales & Recent Purchases Two-Column Tables -->
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <!-- Recent Sales Table -->
-        <div class="bg-white rounded border border-slate-200 shadow-sm overflow-hidden">
+        <div class="min-w-0 bg-white rounded border border-slate-200 shadow-sm overflow-hidden">
             <div class="p-3 border-b border-slate-200 flex items-center justify-between bg-slate-50/50">
                 <h4 class="text-xs font-bold text-slate-900 uppercase tracking-wider">Recent Invoices</h4>
                 <a href="{{ route('sales.index') }}" class="text-xs text-emerald-700 font-medium hover:underline">View All Sales &rarr;</a>
@@ -328,7 +330,7 @@
         </div>
 
         <!-- Recent Purchases Table -->
-        <div class="bg-white rounded border border-slate-200 shadow-sm overflow-hidden">
+        <div class="min-w-0 bg-white rounded border border-slate-200 shadow-sm overflow-hidden">
             <div class="p-3 border-b border-slate-200 flex items-center justify-between bg-slate-50/50">
                 <h4 class="text-xs font-bold text-slate-900 uppercase tracking-wider">Recent Purchases</h4>
                 <a href="{{ route('purchases.index') }}" class="text-xs text-blue-700 font-medium hover:underline">View All Purchases &rarr;</a>

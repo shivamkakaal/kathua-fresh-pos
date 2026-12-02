@@ -34,7 +34,7 @@
     </div>
 
     <!-- Right: Categories List Table -->
-    <div class="lg:col-span-2 bg-white rounded border border-slate-200 shadow-sm overflow-hidden">
+    <div class="lg:col-span-2 min-w-0 bg-white rounded border border-slate-200 shadow-sm overflow-hidden">
         <div class="p-3 border-b border-slate-200 bg-slate-50/50 flex items-center justify-between">
             <h4 class="font-bold text-slate-900 uppercase text-xs">Category Directory ({{ count($categories) }})</h4>
         </div>

@@ -1,23 +1,24 @@
 <?php
 
-use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\AuthController;
-use App\Http\Controllers\DashboardController;
-use App\Http\Controllers\SaleController;
-use App\Http\Controllers\ProductController;
 use App\Http\Controllers\CategoryController;
-use App\Http\Controllers\InventoryController;
-use App\Http\Controllers\PurchaseController;
-use App\Http\Controllers\SupplierController;
 use App\Http\Controllers\CustomerController;
-use App\Http\Controllers\UdhaarController;
-use App\Http\Controllers\ReturnController;
+use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\ExpenseController;
+use App\Http\Controllers\InventoryController;
 use App\Http\Controllers\PaymentController;
+use App\Http\Controllers\ProductController;
+use App\Http\Controllers\PurchaseController;
 use App\Http\Controllers\ReportController;
-use App\Http\Controllers\UserController;
+use App\Http\Controllers\ReturnController;
+use App\Http\Controllers\SaleController;
 use App\Http\Controllers\SettingController;
+use App\Http\Controllers\ShiftController;
+use App\Http\Controllers\SupplierController;
+use App\Http\Controllers\UdhaarController;
+use App\Http\Controllers\UserController;
 use App\Livewire\PosBilling;
+use Illuminate\Support\Facades\Route;
 
 // Root redirect
 Route::get('/', function () {
@@ -41,31 +42,44 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/sales', [SaleController::class, 'index'])->name('sales.index');
     Route::get('/sales/{id}', [SaleController::class, 'show'])->name('sales.show');
     Route::get('/sales/{id}/receipt', [SaleController::class, 'receipt'])->name('sales.receipt');
-    Route::post('/sales/{id}/cancel', [SaleController::class, 'cancel'])->name('sales.cancel');
+    Route::post('/sales/{id}/cancel', [SaleController::class, 'cancel'])->middleware('module:sale_cancel')->name('sales.cancel');
 
     // 4. Products Catalog
-    Route::resource('products', ProductController::class);
+    Route::middleware('module:products')->group(function () {
+        Route::get('/products/barcode-lookup', [ProductController::class, 'lookupBarcode'])->name('products.barcode-lookup');
+        Route::get('/products/import', [ProductController::class, 'showImport'])->name('products.import');
+        Route::post('/products/import', [ProductController::class, 'importCsv'])->name('products.import.store');
+        Route::get('/products/import/template', [ProductController::class, 'downloadImportTemplate'])->name('products.import.template');
+        Route::get('/products/{product}/label', [ProductController::class, 'printLabel'])->name('products.label');
+        Route::resource('products', ProductController::class);
+    });
 
     // 5. Categories
-    Route::resource('categories', CategoryController::class)->except(['create', 'show', 'edit']);
+    Route::resource('categories', CategoryController::class)->except(['create', 'show', 'edit'])->middleware('module:categories');
 
     // 6. Inventory
-    Route::get('/inventory', [InventoryController::class, 'index'])->name('inventory.index');
-    Route::get('/inventory/movements', [InventoryController::class, 'movements'])->name('inventory.movements');
-    Route::post('/inventory/adjust', [InventoryController::class, 'adjust'])->name('inventory.adjust');
+    Route::middleware('module:inventory')->group(function () {
+        Route::get('/inventory', [InventoryController::class, 'index'])->name('inventory.index');
+        Route::get('/inventory/movements', [InventoryController::class, 'movements'])->name('inventory.movements');
+        Route::post('/inventory/adjust', [InventoryController::class, 'adjust'])->name('inventory.adjust');
+    });
 
     // 7. Purchases
-    Route::get('/purchases', [PurchaseController::class, 'index'])->name('purchases.index');
-    Route::get('/purchases/create', [PurchaseController::class, 'create'])->name('purchases.create');
-    Route::post('/purchases', [PurchaseController::class, 'store'])->name('purchases.store');
-    Route::get('/purchases/{id}', [PurchaseController::class, 'show'])->name('purchases.show');
+    Route::middleware('module:purchases')->group(function () {
+        Route::get('/purchases', [PurchaseController::class, 'index'])->name('purchases.index');
+        Route::get('/purchases/create', [PurchaseController::class, 'create'])->name('purchases.create');
+        Route::post('/purchases', [PurchaseController::class, 'store'])->name('purchases.store');
+        Route::get('/purchases/{id}', [PurchaseController::class, 'show'])->name('purchases.show');
+    });
 
     // 8. Suppliers
-    Route::get('/suppliers', [SupplierController::class, 'index'])->name('suppliers.index');
-    Route::post('/suppliers', [SupplierController::class, 'store'])->name('suppliers.store');
-    Route::get('/suppliers/{id}', [SupplierController::class, 'show'])->name('suppliers.show');
-    Route::put('/suppliers/{supplier}', [SupplierController::class, 'update'])->name('suppliers.update');
-    Route::post('/suppliers/{id}/payment', [SupplierController::class, 'addPayment'])->name('suppliers.payment');
+    Route::middleware('module:suppliers')->group(function () {
+        Route::get('/suppliers', [SupplierController::class, 'index'])->name('suppliers.index');
+        Route::post('/suppliers', [SupplierController::class, 'store'])->name('suppliers.store');
+        Route::get('/suppliers/{id}', [SupplierController::class, 'show'])->name('suppliers.show');
+        Route::put('/suppliers/{supplier}', [SupplierController::class, 'update'])->name('suppliers.update');
+        Route::post('/suppliers/{id}/payment', [SupplierController::class, 'addPayment'])->name('suppliers.payment');
+    });
 
     // 9. Customers
     Route::get('/customers', [CustomerController::class, 'index'])->name('customers.index');
@@ -83,30 +97,46 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/returns', [ReturnController::class, 'index'])->name('returns.index');
     Route::get('/returns/sale/create', [ReturnController::class, 'createSaleReturn'])->name('returns.create.sale');
     Route::post('/returns/sale', [ReturnController::class, 'storeSaleReturn'])->name('returns.store.sale');
-    Route::get('/returns/purchase/create', [ReturnController::class, 'createPurchaseReturn'])->name('returns.create.purchase');
-    Route::post('/returns/purchase', [ReturnController::class, 'storePurchaseReturn'])->name('returns.store.purchase');
+    Route::get('/returns/purchase/create', [ReturnController::class, 'createPurchaseReturn'])->middleware('module:purchases')->name('returns.create.purchase');
+    Route::post('/returns/purchase', [ReturnController::class, 'storePurchaseReturn'])->middleware('module:purchases')->name('returns.store.purchase');
 
     // 12. Expenses
-    Route::get('/expenses', [ExpenseController::class, 'index'])->name('expenses.index');
-    Route::post('/expenses', [ExpenseController::class, 'store'])->name('expenses.store');
-    Route::delete('/expenses/{expense}', [ExpenseController::class, 'destroy'])->name('expenses.destroy');
+    Route::middleware('module:expenses')->group(function () {
+        Route::get('/expenses', [ExpenseController::class, 'index'])->name('expenses.index');
+        Route::post('/expenses', [ExpenseController::class, 'store'])->name('expenses.store');
+        Route::delete('/expenses/{expense}', [ExpenseController::class, 'destroy'])->name('expenses.destroy');
+    });
 
     // 13. Payments Transaction Register
-    Route::get('/payments', [PaymentController::class, 'index'])->name('payments.index');
+    Route::get('/payments', [PaymentController::class, 'index'])->middleware('module:payments')->name('payments.index');
 
     // 14. Reports
-    Route::get('/reports', [ReportController::class, 'index'])->name('reports.index');
-    Route::get('/reports/export', [ReportController::class, 'exportCsv'])->name('reports.export');
+    Route::middleware('module:reports')->group(function () {
+        Route::get('/reports', [ReportController::class, 'index'])->name('reports.index');
+        Route::get('/reports/export', [ReportController::class, 'exportCsv'])->name('reports.export');
+    });
 
-    // 15. User Management (Manager / Admin)
-    Route::get('/users', [UserController::class, 'index'])->name('users.index');
-    Route::post('/users', [UserController::class, 'store'])->name('users.store');
-    Route::post('/users/{user}/toggle-status', [UserController::class, 'toggleStatus'])->name('users.toggle-status');
-    Route::post('/users/{user}/reset-password', [UserController::class, 'resetPassword'])->name('users.reset-password');
+    // 15. Cash Drawer / Shift Closing (Galla Tally)
+    Route::middleware('module:shifts')->group(function () {
+        Route::get('/shifts', [ShiftController::class, 'index'])->name('shifts.index');
+        Route::post('/shifts/open', [ShiftController::class, 'open'])->name('shifts.open');
+        Route::post('/shifts/{shift}/close', [ShiftController::class, 'close'])->name('shifts.close');
+    });
 
-    // 16. Settings
-    Route::get('/settings', [SettingController::class, 'index'])->name('settings.index');
-    Route::post('/settings', [SettingController::class, 'update'])->name('settings.update');
+    // 16. User Management (Admin only)
+    Route::middleware('module:users')->group(function () {
+        Route::get('/users', [UserController::class, 'index'])->name('users.index');
+        Route::post('/users', [UserController::class, 'store'])->name('users.store');
+        Route::post('/users/{user}/toggle-status', [UserController::class, 'toggleStatus'])->name('users.toggle-status');
+        Route::post('/users/{user}/reset-password', [UserController::class, 'resetPassword'])->name('users.reset-password');
+    });
+
+    // 17. Settings & Backup (Admin only for Shop Settings; all users for Profile)
+    Route::middleware('module:settings')->group(function () {
+        Route::get('/settings', [SettingController::class, 'index'])->name('settings.index');
+        Route::post('/settings', [SettingController::class, 'update'])->name('settings.update');
+        Route::get('/settings/backup', [SettingController::class, 'backupDatabase'])->name('settings.backup');
+    });
     Route::get('/profile', [SettingController::class, 'profile'])->name('settings.profile');
     Route::post('/profile', [SettingController::class, 'updateProfile'])->name('settings.profile.update');
     Route::post('/profile/password', [SettingController::class, 'updatePassword'])->name('settings.password.update');

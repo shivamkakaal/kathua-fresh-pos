@@ -8,7 +8,10 @@
             <h3 class="text-sm font-bold text-slate-900 uppercase">Products & Inventory Items</h3>
             <p class="text-xs text-slate-500">Manage grocery items, barcodes, prices and stock thresholds</p>
         </div>
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
+            <a href="{{ route('products.import') }}" class="px-3 py-1.5 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 rounded text-xs font-semibold shadow-xs">
+                Bulk CSV Import
+            </a>
             <a href="{{ route('products.create') }}" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-xs font-semibold shadow-sm flex items-center gap-1.5">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"></path></svg>
                 + Add New Product
@@ -82,7 +85,12 @@
                                 ₹{{ number_format($p->purchase_price, 2) }}
                             </td>
                             <td class="px-3 py-2 text-right font-mono font-bold text-emerald-700">
-                                ₹{{ number_format($p->selling_price, 2) }}
+                                <div>₹{{ number_format($p->selling_price, 2) }}</div>
+                                @if($p->hasBargainLimit())
+                                    <div class="text-[10px] font-normal text-amber-700">
+                                        Min: ₹{{ number_format($p->min_selling_price, 2) }} (Off ≤ ₹{{ number_format($p->maxBargainDiscount(), 2) }})
+                                    </div>
+                                @endif
                             </td>
                             <td class="px-3 py-2 text-right font-mono text-slate-400">
                                 ₹{{ number_format($p->mrp, 2) }}
@@ -100,8 +108,9 @@
                                     {{ $p->is_active ? 'Active' : 'Disabled' }}
                                 </span>
                             </td>
-                            <td class="px-3 py-2 text-right">
-                                <a href="{{ route('products.edit', $p->id) }}" class="text-blue-700 hover:underline font-medium mr-2">Edit</a>
+                            <td class="px-3 py-2 text-right whitespace-nowrap">
+                                <a href="{{ route('products.label', $p->id) }}" target="_blank" class="text-slate-600 hover:underline font-medium mr-2">Label</a>
+                                <a href="{{ route('products.edit', $p->id) }}" class="text-blue-700 hover:underline font-medium">Edit</a>
                             </td>
                         </tr>
                     @empty
