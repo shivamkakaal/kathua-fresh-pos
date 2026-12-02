@@ -1,0 +1,9 @@
+/mobile
+/node_modules
+/.git
+/database/*.sqlite
+/database/*.sqlite-journal
+/storage/logs/*.log
+/tests
+/.env
+/.env.*
