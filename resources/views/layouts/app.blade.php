@@ -6,7 +6,11 @@
     <meta name="theme-color" content="#059669">
     @include('partials.pwa-head')
     <title>{{ $title ?? 'Kirana Store Manager' }} - WeBotApp</title>
-    <script src="https://cdn.tailwindcss.com"></script>
+    @if(file_exists(public_path('build/manifest.json')))
+        @vite(['resources/css/app.css', 'resources/js/app.js'])
+    @else
+        <script src="https://cdn.tailwindcss.com"></script>
+    @endif
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
