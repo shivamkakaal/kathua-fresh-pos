@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#059669">
-    <meta name="apple-mobile-web-app-capable" content="yes">
+    @include('partials.pwa-head')
     <title>Login - WeBotApp Kirana Manager</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -106,6 +106,7 @@
         </div>
     </div>
 
+    @include('partials.pwa-scripts')
     <script>
         function setLogin(email, password) {
             document.getElementById('email').value = email;

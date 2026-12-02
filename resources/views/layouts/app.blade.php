@@ -4,8 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#059669">
-    <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    @include('partials.pwa-head')
     <title>{{ $title ?? 'Kirana Store Manager' }} - WeBotApp</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -386,6 +385,7 @@
         });
     </script>
 
+    @include('partials.pwa-scripts')
     @livewireScripts
     @stack('scripts')
 </body>
