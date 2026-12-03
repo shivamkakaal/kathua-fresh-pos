@@ -54,7 +54,7 @@
 
             <div>
                 <label class="block font-medium text-slate-700 mb-1">Category</label>
-                <select name="category_id" class="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white">
+                <select name="category_id" id="productCategorySelect" class="w-full px-2.5 py-1.5 border border-slate-300 rounded bg-white">
                     <option value="">-- Select Category --</option>
                     @foreach($categories as $c)
                         <option value="{{ $c->id }}" {{ old('category_id') == $c->id ? 'selected' : '' }}>{{ $c->name }}</option>

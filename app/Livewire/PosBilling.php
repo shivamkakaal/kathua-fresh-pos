@@ -2,6 +2,8 @@
 
 namespace App\Livewire;
 
+use App\Models\Brand;
+use App\Models\Category;
 use App\Models\Customer;
 use App\Models\CustomerLedger;
 use App\Models\Payment;
@@ -10,6 +12,7 @@ use App\Models\Sale;
 use App\Models\SaleItem;
 use App\Models\Setting;
 use App\Models\StockMovement;
+use App\Services\BarcodeCatalogService;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -55,6 +58,29 @@ class PosBilling extends Component
 
     // Park / Held bills in cache so cookie sessions stay small
     public array $heldBills = [];
+
+    // Quick add scanned product modal when barcode is not yet in store
+    public bool $showQuickProductModal = false;
+
+    public string $quickProductBarcode = '';
+
+    public string $quickProductName = '';
+
+    public ?int $quickProductCategoryId = null;
+
+    public ?int $quickProductBrandId = null;
+
+    public string $quickProductUnit = 'pc';
+
+    public float $quickProductPurchasePrice = 0.00;
+
+    public float $quickProductSellingPrice = 0.00;
+
+    public float $quickProductMrp = 0.00;
+
+    public float $quickProductOpeningStock = 1.00;
+
+    public string $quickProductSourceHint = '';
 
     public function mount()
     {
@@ -104,9 +130,133 @@ class PosBilling extends Component
         if ($product) {
             $this->addProductToCart($product);
             $this->search = '';
-        } else {
-            session()->flash('pos_error', "No product found matching '{$code}'");
+
+            return;
         }
+
+        $suggestion = app(BarcodeCatalogService::class)->lookup($code);
+        $isBarcodeLike = preg_match('/^[0-9]{6,18}$/', $code) === 1;
+
+        if ($suggestion !== null || $isBarcodeLike) {
+            $this->openQuickProductModal($code, $suggestion);
+            $this->search = '';
+
+            return;
+        }
+
+        session()->flash('pos_error', "No product found matching '{$code}'");
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $suggestion
+     */
+    private function openQuickProductModal(string $barcode, ?array $suggestion): void
+    {
+        $this->resetValidation();
+        $this->quickProductBarcode = $barcode;
+        $this->quickProductName = (string) ($suggestion['name'] ?? '');
+        $this->quickProductCategoryId = isset($suggestion['category_id']) ? (int) $suggestion['category_id'] : null;
+        $this->quickProductBrandId = isset($suggestion['brand_id']) ? (int) $suggestion['brand_id'] : null;
+        $this->quickProductUnit = (string) ($suggestion['suggested_unit'] ?? 'pc');
+        $this->quickProductPurchasePrice = 0.00;
+        $this->quickProductSellingPrice = 0.00;
+        $this->quickProductMrp = 0.00;
+        $this->quickProductOpeningStock = 1.00;
+
+        if ($suggestion !== null) {
+            $source = ($suggestion['source'] ?? '') === 'india_catalog'
+                ? 'Matched in India Barcode Catalog'
+                : 'Matched in Open Food Facts Online';
+            $extras = array_filter([
+                ! empty($suggestion['brand_name']) ? 'Brand: '.$suggestion['brand_name'] : null,
+                ! empty($suggestion['category_name']) ? 'Category: '.$suggestion['category_name'] : null,
+            ]);
+            $this->quickProductSourceHint = $source.(! empty($extras) ? ' • '.implode(' • ', $extras) : '');
+        } else {
+            $this->quickProductSourceHint = 'New barcode not in catalog — enter name & selling price to save and bill immediately.';
+        }
+
+        $this->showQuickProductModal = true;
+    }
+
+    public function closeQuickProductModal(): void
+    {
+        $this->showQuickProductModal = false;
+        $this->resetValidation();
+    }
+
+    public function saveQuickScannedProduct(): void
+    {
+        $validated = $this->validate([
+            'quickProductBarcode' => 'required|string|max:80',
+            'quickProductName' => 'required|string|max:255',
+            'quickProductCategoryId' => 'nullable|exists:categories,id',
+            'quickProductBrandId' => 'nullable|exists:brands,id',
+            'quickProductUnit' => 'required|in:pc,pkt,kg,g,l,ml,box,dz,bdl',
+            'quickProductPurchasePrice' => 'required|numeric|min:0',
+            'quickProductSellingPrice' => 'required|numeric|min:0.01',
+            'quickProductMrp' => 'required|numeric|min:0',
+            'quickProductOpeningStock' => 'required|numeric|min:0',
+        ]);
+
+        $barcode = trim($validated['quickProductBarcode']);
+        $existing = Product::findByAnyBarcode($barcode, false);
+
+        if ($existing) {
+            if (! $existing->is_active) {
+                $existing->update(['is_active' => true]);
+            }
+            $this->addProductToCart($existing);
+            $this->showQuickProductModal = false;
+            session()->flash('pos_success', "Loaded '{$existing->name}' into bill.");
+
+            return;
+        }
+
+        $product = DB::transaction(function () use ($validated, $barcode): Product {
+            $sku = 'BAR-'.strtoupper(substr(preg_replace('/[^A-Za-z0-9]/', '', $barcode), -8) ?: uniqid());
+            while (Product::where('sku', $sku)->exists()) {
+                $sku = 'BAR-'.strtoupper(substr(uniqid(), -8));
+            }
+
+            $product = Product::create([
+                'name' => trim($validated['quickProductName']),
+                'sku' => $sku,
+                'barcode' => $barcode,
+                'category_id' => $validated['quickProductCategoryId'],
+                'brand_id' => $validated['quickProductBrandId'],
+                'unit' => $validated['quickProductUnit'],
+                'gst_rate' => 0,
+                'purchase_price' => (float) $validated['quickProductPurchasePrice'],
+                'selling_price' => (float) $validated['quickProductSellingPrice'],
+                'mrp' => max((float) $validated['quickProductMrp'], (float) $validated['quickProductSellingPrice']),
+                'opening_stock' => (float) $validated['quickProductOpeningStock'],
+                'current_stock' => (float) $validated['quickProductOpeningStock'],
+                'min_stock_alert' => 5,
+                'is_active' => true,
+            ]);
+
+            if ($product->opening_stock > 0) {
+                StockMovement::create([
+                    'product_id' => $product->id,
+                    'user_id' => Auth::id() ?? 1,
+                    'type' => 'opening',
+                    'quantity_before' => 0,
+                    'quantity_change' => $product->opening_stock,
+                    'quantity_after' => $product->opening_stock,
+                    'unit_cost' => $product->purchase_price,
+                    'total_value' => $product->opening_stock * $product->purchase_price,
+                    'movement_date' => now(),
+                    'notes' => 'Quick-added via POS barcode lookup',
+                ]);
+            }
+
+            return $product;
+        });
+
+        $this->addProductToCart($product);
+        $this->showQuickProductModal = false;
+        session()->flash('pos_success', "'{$product->name}' added to store and bill.");
     }
 
     public function addProductToCart(Product $product)
@@ -832,6 +982,8 @@ class PosBilling extends Component
             'products' => $products,
             'customers' => $customers,
             'quickProducts' => $quickProducts,
+            'categories' => $this->showQuickProductModal ? Category::where('is_active', true)->orderBy('name')->get() : collect(),
+            'brands' => $this->showQuickProductModal ? Brand::where('is_active', true)->orderBy('name')->get() : collect(),
             'gstMode' => Setting::get('gst_mode', 'exclusive'),
             'shopUpiId' => Setting::get('shop_upi_id', ''),
             'shopName' => Setting::get('shop_name', 'Kirana Store'),

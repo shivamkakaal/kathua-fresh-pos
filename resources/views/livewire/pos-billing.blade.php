@@ -95,6 +95,15 @@
                                 </div>
                             @endforeach
                         </div>
+                    @elseif(preg_match('/^[0-9]{6,18}$/', trim($search)))
+                        <div class="absolute left-0 right-0 top-full mt-1 bg-white border border-emerald-200 rounded shadow-lg z-30 p-2">
+                            <button type="button"
+                                    wire:click="barcodeScan"
+                                    class="w-full text-left px-2.5 py-2 rounded bg-emerald-50 hover:bg-emerald-100 text-xs text-emerald-900 flex items-center justify-between gap-2">
+                                <span>New barcode <strong class="font-mono">{{ trim($search) }}</strong> — Auto Lookup &amp; Quick Add</span>
+                                <span class="shrink-0 px-2 py-0.5 bg-emerald-600 text-white rounded text-[11px] font-semibold">Lookup</span>
+                            </button>
+                        </div>
                     @endif
                 </form>
 
@@ -621,6 +630,107 @@
             </form>
         </div>
     </div>
+
+    <!-- Quick Add Scanned Product Modal -->
+    @if($showQuickProductModal)
+        <div class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center z-50 p-3">
+            <div class="bg-white rounded-lg shadow-xl max-w-md w-full p-4 border border-slate-200 space-y-3">
+                <div class="flex items-center justify-between pb-2 border-b border-slate-100">
+                    <div>
+                        <h4 class="text-xs font-bold text-slate-900 uppercase">Quick Add Scanned Product</h4>
+                        <p class="text-[11px] text-emerald-700 font-medium mt-0.5">{{ $quickProductSourceHint }}</p>
+                    </div>
+                    <button type="button" wire:click="closeQuickProductModal" class="text-slate-400 hover:text-slate-600 text-base font-bold">&times;</button>
+                </div>
+
+                <form wire:submit.prevent="saveQuickScannedProduct" class="space-y-2.5 text-xs">
+                    <div>
+                        <label class="block font-medium text-slate-700 mb-1">Barcode *</label>
+                        <input type="text" wire:model="quickProductBarcode" readonly
+                               class="w-full px-2.5 py-1.5 border border-slate-200 bg-slate-50 rounded font-mono text-slate-700">
+                        @error('quickProductBarcode') <span class="text-[10px] text-red-600">{{ $message }}</span> @enderror
+                    </div>
+
+                    <div>
+                        <label class="block font-medium text-slate-700 mb-1">Product Name *</label>
+                        <input type="text" wire:model="quickProductName" required placeholder="e.g. Maggi Tomato Sauce 200g"
+                               class="w-full px-2.5 py-1.5 border border-slate-300 rounded focus:ring-1 focus:ring-emerald-500">
+                        @error('quickProductName') <span class="text-[10px] text-red-600">{{ $message }}</span> @enderror
+                    </div>
+
+                    <div class="grid grid-cols-3 gap-2">
+                        <div>
+                            <label class="block font-medium text-slate-700 mb-1">Category</label>
+                            <select wire:model="quickProductCategoryId" class="w-full px-2 py-1.5 border border-slate-300 rounded bg-white">
+                                <option value="">-- Category --</option>
+                                @foreach($categories as $cat)
+                                    <option value="{{ $cat->id }}">{{ $cat->name }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block font-medium text-slate-700 mb-1">Brand</label>
+                            <select wire:model="quickProductBrandId" class="w-full px-2 py-1.5 border border-slate-300 rounded bg-white">
+                                <option value="">-- Brand --</option>
+                                @foreach($brands as $br)
+                                    <option value="{{ $br->id }}">{{ $br->name }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block font-medium text-slate-700 mb-1">Unit *</label>
+                            <select wire:model="quickProductUnit" class="w-full px-2 py-1.5 border border-slate-300 rounded bg-white">
+                                <option value="pc">Piece (pc)</option>
+                                <option value="pkt">Packet (pkt)</option>
+                                <option value="kg">Kilogram (kg)</option>
+                                <option value="g">Gram (g)</option>
+                                <option value="l">Litre (l)</option>
+                                <option value="ml">Millilitre (ml)</option>
+                                <option value="box">Box (box)</option>
+                                <option value="dz">Dozen (dz)</option>
+                                <option value="bdl">Bundle (bdl)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-2">
+                        <div>
+                            <label class="block font-medium text-slate-700 mb-1">Selling Price (₹) *</label>
+                            <input type="number" step="0.5" min="0.01" wire:model="quickProductSellingPrice" required
+                                   class="w-full px-2.5 py-1.5 border border-slate-300 rounded font-mono font-bold text-emerald-700">
+                            @error('quickProductSellingPrice') <span class="text-[10px] text-red-600">{{ $message }}</span> @enderror
+                        </div>
+                        <div>
+                            <label class="block font-medium text-slate-700 mb-1">MRP (₹) *</label>
+                            <input type="number" step="0.5" min="0" wire:model="quickProductMrp" required
+                                   class="w-full px-2.5 py-1.5 border border-slate-300 rounded font-mono">
+                            @error('quickProductMrp') <span class="text-[10px] text-red-600">{{ $message }}</span> @enderror
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-2">
+                        <div>
+                            <label class="block font-medium text-slate-700 mb-1">Purchase Cost (₹)</label>
+                            <input type="number" step="0.5" min="0" wire:model="quickProductPurchasePrice" required
+                                   class="w-full px-2.5 py-1.5 border border-slate-300 rounded font-mono">
+                        </div>
+                        <div>
+                            <label class="block font-medium text-slate-700 mb-1">Opening Stock *</label>
+                            <input type="number" step="0.05" min="0" wire:model="quickProductOpeningStock" required
+                                   class="w-full px-2.5 py-1.5 border border-slate-300 rounded font-mono">
+                        </div>
+                    </div>
+
+                    <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                        <button type="button" wire:click="closeQuickProductModal" class="px-3 py-1.5 border border-slate-200 text-slate-600 rounded text-xs">Cancel</button>
+                        <button type="submit" class="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-xs font-bold">
+                            Save &amp; Add to Bill
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    @endif
 
     <!-- Bill Completed & Instant Receipt Modal -->
     @if($showSuccessModal && $lastSaleId)

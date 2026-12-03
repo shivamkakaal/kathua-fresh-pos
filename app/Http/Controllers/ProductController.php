@@ -6,10 +6,10 @@ use App\Models\Brand;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\StockMovement;
+use App\Services\BarcodeCatalogService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 
 class ProductController extends Controller
@@ -154,7 +154,7 @@ class ProductController extends Controller
         return redirect()->route('products.index')->with('success', "Product '{$product->name}' deactivated.");
     }
 
-    public function lookupBarcode(Request $request): JsonResponse
+    public function lookupBarcode(Request $request, BarcodeCatalogService $catalog): JsonResponse
     {
         $validated = $request->validate([
             'barcode' => 'required|string|max:80',
@@ -186,97 +186,13 @@ class ProductController extends Controller
             ]);
         }
 
-        $suggestion = $this->fetchOnlineProductSuggestion($barcode);
+        $suggestion = $catalog->lookup($barcode);
 
         return response()->json([
             'found_local' => false,
             'found_online' => $suggestion !== null,
             'suggestion' => $suggestion,
         ]);
-    }
-
-    /**
-     * @return array{name: string, brand_name: ?string, brand_id: ?int, quantity_label: ?string, suggested_unit: ?string}|null
-     */
-    private function fetchOnlineProductSuggestion(string $barcode): ?array
-    {
-        try {
-            $response = Http::withHeaders([
-                'User-Agent' => 'WeBotAppKiranaPOS/1.0 (barcode-lookup)',
-            ])->timeout(4)->get("https://world.openfoodfacts.org/api/v2/product/{$barcode}.json", [
-                'fields' => 'product_name,product_name_en,generic_name,brands,quantity',
-            ]);
-
-            if (! $response->successful()) {
-                return null;
-            }
-
-            $payload = $response->json();
-            if (($payload['status'] ?? 0) !== 1 || empty($payload['product']) || ! is_array($payload['product'])) {
-                return null;
-            }
-
-            $data = $payload['product'];
-            $rawName = trim((string) ($data['product_name'] ?? $data['product_name_en'] ?? $data['generic_name'] ?? ''));
-            $rawBrand = trim((string) ($data['brands'] ?? ''));
-            $brandName = $rawBrand !== '' ? trim(explode(',', $rawBrand)[0]) : null;
-            $quantityLabel = trim((string) ($data['quantity'] ?? '')) ?: null;
-
-            if ($rawName === '' && $brandName === null) {
-                return null;
-            }
-
-            $parts = [];
-            if ($brandName !== null && ($rawName === '' || stripos($rawName, $brandName) === false)) {
-                $parts[] = $brandName;
-            }
-            if ($rawName !== '') {
-                $parts[] = $rawName;
-            }
-            if ($quantityLabel !== null && stripos(implode(' ', $parts), $quantityLabel) === false) {
-                $parts[] = $quantityLabel;
-            }
-
-            $matchedBrandId = null;
-            if ($brandName !== null) {
-                $matchedBrandId = Brand::where('is_active', true)
-                    ->where('name', 'like', $brandName)
-                    ->value('id');
-            }
-
-            return [
-                'name' => implode(' ', $parts),
-                'brand_name' => $brandName,
-                'brand_id' => $matchedBrandId ? (int) $matchedBrandId : null,
-                'quantity_label' => $quantityLabel,
-                'suggested_unit' => $this->suggestUnitFromQuantity($quantityLabel),
-            ];
-        } catch (\Throwable) {
-            return null;
-        }
-    }
-
-    private function suggestUnitFromQuantity(?string $quantityLabel): ?string
-    {
-        if ($quantityLabel === null) {
-            return null;
-        }
-
-        $q = strtolower(trim($quantityLabel));
-        if (preg_match('/\b(kg|kilogram)\b/', $q)) {
-            return 'kg';
-        }
-        if (preg_match('/\b(g|gm|gms|gram|grams)\b/', $q)) {
-            return 'g';
-        }
-        if (preg_match('/\b(l|ltr|litre|liters)\b/', $q)) {
-            return 'l';
-        }
-        if (preg_match('/\b(ml|millilitre)\b/', $q)) {
-            return 'ml';
-        }
-
-        return null;
     }
 
     public function showImport()

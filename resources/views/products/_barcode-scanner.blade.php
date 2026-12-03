@@ -40,6 +40,11 @@
         let html5Scanner = null;
         let scannerRunning = false;
         let nameAutoFilled = false;
+        let brandAutoFilled = false;
+        let categoryAutoFilled = false;
+        let unitAutoFilled = false;
+        let lastLookedUpCode = '';
+        let lookupTimer = null;
 
         function playBeep() {
             try {
@@ -63,7 +68,7 @@
             return div.innerHTML;
         }
 
-        window.lookupProductBarcode = async function (rawCode) {
+        window.lookupProductBarcode = async function (rawCode, force = false) {
             if (!enableLookup) return;
             const barcodeInput = document.getElementById('barcodeInput');
             const box = document.getElementById('barcodeLookupResult');
@@ -71,13 +76,19 @@
 
             const code = (rawCode !== undefined ? String(rawCode) : (barcodeInput ? barcodeInput.value : '')).trim();
             if (!code) {
+                lastLookedUpCode = '';
                 box.classList.add('hidden');
                 box.innerHTML = '';
                 return;
             }
 
+            if (!force && code === lastLookedUpCode) {
+                return;
+            }
+            lastLookedUpCode = code;
+
             box.className = 'mt-1.5 p-2 rounded border border-slate-200 bg-slate-50 text-[11px] text-slate-600';
-            box.textContent = 'Checking barcode in store & online database...';
+            box.textContent = 'Checking barcode in store & India product catalog...';
 
             try {
                 const res = await fetch(`${lookupUrl}?barcode=${encodeURIComponent(code)}`, {
@@ -111,6 +122,7 @@
                     const s = data.suggestion;
                     const nameInput = document.getElementById('productNameInput');
                     const brandSelect = document.getElementById('productBrandSelect');
+                    const categorySelect = document.getElementById('productCategorySelect');
                     const unitSelect = document.getElementById('productUnitSelect');
 
                     let filledParts = [];
@@ -119,29 +131,47 @@
                         nameAutoFilled = true;
                         filledParts.push('Name');
                     }
-                    if (brandSelect && s.brand_id) {
+                    if (categorySelect && s.category_id && (categorySelect.value === '' || categoryAutoFilled)) {
+                        categorySelect.value = String(s.category_id);
+                        categoryAutoFilled = true;
+                        filledParts.push('Category');
+                    }
+                    if (brandSelect && s.brand_id && (brandSelect.value === '' || brandAutoFilled)) {
                         brandSelect.value = String(s.brand_id);
+                        brandAutoFilled = true;
                         filledParts.push('Brand');
                     }
-                    if (unitSelect && s.suggested_unit) {
+                    if (unitSelect && s.suggested_unit && (unitSelect.value === 'pc' || unitAutoFilled)) {
                         unitSelect.value = s.suggested_unit;
+                        unitAutoFilled = true;
                         filledParts.push('Unit');
                     }
 
+                    const sourceLabel = s.source === 'india_catalog'
+                        ? 'India Catalog match'
+                        : 'Open Food Facts match';
+                    const hints = [];
+                    if (s.brand_name && !s.brand_id) {
+                        hints.push(`Brand: ${s.brand_name}`);
+                    }
+                    if (s.category_name && !s.category_id) {
+                        hints.push(`Category: ${s.category_name}`);
+                    }
+                    const hintSuffix = hints.length > 0 ? ` (${hints.join(' • ')})` : '';
                     const filledMsg = filledParts.length > 0
                         ? `Auto-filled (${filledParts.join(', ')}).`
                         : 'Suggested match found.';
 
                     box.className = 'mt-1.5 p-2.5 rounded border border-emerald-200 bg-emerald-50 text-[11px] text-emerald-900 space-y-0.5';
                     box.innerHTML = `
-                        <div class="font-bold">Product found online: ${escapeHtml(s.name)}</div>
-                        <div>${escapeHtml(filledMsg)} Ab Purchase Price, Selling Price aur MRP daal dein.</div>
+                        <div class="font-bold">${escapeHtml(sourceLabel)}: ${escapeHtml(s.name)}</div>
+                        <div>${escapeHtml(filledMsg + hintSuffix)} Ab Purchase Price, Selling Price aur MRP daal dein.</div>
                     `;
                     return;
                 }
 
                 box.className = 'mt-1.5 p-2 rounded border border-slate-200 bg-slate-50 text-[11px] text-slate-600';
-                box.textContent = 'Naya barcode scan hua hai (online database mein nahi mila) — Product Name aur Price neeche daalein.';
+                box.textContent = 'Naya barcode scan hua hai (catalog mein nahi mila) — Product Name aur Price neeche daalein.';
             } catch (e) {
                 box.className = 'mt-1.5 p-2 rounded border border-slate-200 bg-slate-50 text-[11px] text-slate-500';
                 box.textContent = 'Barcode scanned. Enter product name and prices below.';
@@ -156,7 +186,7 @@
             }
             window.closeProductCameraScanner();
             if (enableLookup) {
-                window.lookupProductBarcode(decodedText.trim());
+                window.lookupProductBarcode(decodedText.trim(), true);
             }
         }
 
@@ -246,10 +276,49 @@
             }
         };
 
+        const barcodeEl = document.getElementById('barcodeInput');
+        if (barcodeEl && enableLookup) {
+            barcodeEl.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    clearTimeout(lookupTimer);
+                    window.lookupProductBarcode(barcodeEl.value, true);
+                }
+            });
+
+            barcodeEl.addEventListener('input', () => {
+                clearTimeout(lookupTimer);
+                const val = barcodeEl.value.trim();
+                if (val.length >= 8) {
+                    lookupTimer = setTimeout(() => {
+                        window.lookupProductBarcode(val);
+                    }, 250);
+                }
+            });
+        }
+
         const nameInput = document.getElementById('productNameInput');
         if (nameInput) {
             nameInput.addEventListener('input', () => {
                 nameAutoFilled = false;
+            });
+        }
+        const brandSelect = document.getElementById('productBrandSelect');
+        if (brandSelect) {
+            brandSelect.addEventListener('change', () => {
+                brandAutoFilled = false;
+            });
+        }
+        const categorySelect = document.getElementById('productCategorySelect');
+        if (categorySelect) {
+            categorySelect.addEventListener('change', () => {
+                categoryAutoFilled = false;
+            });
+        }
+        const unitSelect = document.getElementById('productUnitSelect');
+        if (unitSelect) {
+            unitSelect.addEventListener('change', () => {
+                unitAutoFilled = false;
             });
         }
     })();
