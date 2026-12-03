@@ -2,16 +2,15 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
+use App\Models\Customer;
+use App\Models\Expense;
+use App\Models\Product;
+use App\Models\Purchase;
 use App\Models\Sale;
 use App\Models\SaleItem;
-use App\Models\Purchase;
-use App\Models\Product;
-use App\Models\Customer;
 use App\Models\Supplier;
-use App\Models\Expense;
-use App\Models\Payment;
 use Carbon\Carbon;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class ReportController extends Controller
@@ -22,23 +21,58 @@ class ReportController extends Controller
         $fromDate = $request->get('from_date', Carbon::today()->startOfMonth()->toDateString());
         $toDate = $request->get('to_date', Carbon::today()->toDateString());
 
-        // 1. Sales Report
-        $sales = Sale::with('customer', 'user')
-            ->whereDate('sale_date', '>=', $fromDate)
-            ->whereDate('sale_date', '<=', $toDate)
-            ->where('status', 'completed')
-            ->latest('sale_date')
-            ->get();
+        // 1. Batch scalar summary totals in ONE DB round-trip
+        $summary = DB::query()
+            ->selectSub(
+                Sale::whereDate('sale_date', '>=', $fromDate)
+                    ->whereDate('sale_date', '<=', $toDate)
+                    ->where('status', 'completed')
+                    ->selectRaw('coalesce(sum(grand_total), 0)'),
+                'total_sales_amount'
+            )
+            ->selectSub(
+                Sale::whereDate('sale_date', '>=', $fromDate)
+                    ->whereDate('sale_date', '<=', $toDate)
+                    ->where('status', 'completed')
+                    ->selectRaw('count(*)'),
+                'total_sales_count'
+            )
+            ->selectSub(
+                Purchase::whereDate('purchase_date', '>=', $fromDate)
+                    ->whereDate('purchase_date', '<=', $toDate)
+                    ->where('status', '!=', 'cancelled')
+                    ->selectRaw('coalesce(sum(grand_total), 0)'),
+                'total_purchases'
+            )
+            ->selectSub(
+                Expense::whereDate('expense_date', '>=', $fromDate)
+                    ->whereDate('expense_date', '<=', $toDate)
+                    ->selectRaw('coalesce(sum(amount), 0)'),
+                'total_expenses'
+            )
+            ->selectSub(
+                Customer::where('current_balance', '>', 0)->selectRaw('coalesce(sum(current_balance), 0)'),
+                'total_udhaar'
+            )
+            ->selectSub(
+                Supplier::where('current_balance', '>', 0)->selectRaw('coalesce(sum(current_balance), 0)'),
+                'total_supplier_payable'
+            )
+            ->first();
 
-        $totalSalesAmount = $sales->sum('grand_total');
-        $totalSalesCount = $sales->count();
+        $totalSalesAmount = (float) ($summary->total_sales_amount ?? 0);
+        $totalSalesCount = (int) ($summary->total_sales_count ?? 0);
+        $totalPurchases = (float) ($summary->total_purchases ?? 0);
+        $totalExpenses = (float) ($summary->total_expenses ?? 0);
+        $totalUdhaar = (float) ($summary->total_udhaar ?? 0);
+        $totalSupplierPayable = (float) ($summary->total_supplier_payable ?? 0);
 
         // 2. Product-wise sales & Gross profit
         $productSales = SaleItem::with('product.category')
             ->whereHas('sale', function ($q) use ($fromDate, $toDate) {
                 $q->whereDate('sale_date', '>=', $fromDate)
-                  ->whereDate('sale_date', '<=', $toDate)
-                  ->where('status', 'completed');
+                    ->whereDate('sale_date', '<=', $toDate)
+                    ->where('status', 'completed');
             })
             ->select('product_name', 'product_id',
                 DB::raw('SUM(quantity) as total_qty'),
@@ -57,35 +91,17 @@ class ReportController extends Controller
         $categorySales = [];
         foreach ($productSales as $ps) {
             $catName = $ps->product && $ps->product->category ? $ps->product->category->name : 'Uncategorized';
-            if (!isset($categorySales[$catName])) {
+            if (! isset($categorySales[$catName])) {
                 $categorySales[$catName] = ['revenue' => 0, 'qty' => 0];
             }
             $categorySales[$catName]['revenue'] += $ps->total_revenue;
             $categorySales[$catName]['qty'] += $ps->total_qty;
         }
 
-        // 4. Purchases report
-        $purchases = Purchase::with('supplier')
-            ->whereDate('purchase_date', '>=', $fromDate)
-            ->whereDate('purchase_date', '<=', $toDate)
-            ->where('status', '!=', 'cancelled')
-            ->latest('purchase_date')
-            ->get();
-        $totalPurchases = $purchases->sum('grand_total');
-
-        // 5. Expenses report
-        $expenses = Expense::with('category')
-            ->whereDate('expense_date', '>=', $fromDate)
-            ->whereDate('expense_date', '<=', $toDate)
-            ->get();
-        $totalExpenses = $expenses->sum('amount');
-
-        // 6. Net Profit Estimate
         $estimatedNetProfit = $grossProfit - $totalExpenses;
-
-        // 7. Outstanding summary
-        $totalUdhaar = Customer::where('current_balance', '>', 0)->sum('current_balance');
-        $totalSupplierPayable = Supplier::where('current_balance', '>', 0)->sum('current_balance');
+        $sales = collect();
+        $purchases = collect();
+        $expenses = collect();
 
         return view('reports.index', compact(
             'tab',

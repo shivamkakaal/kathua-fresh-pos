@@ -808,8 +808,8 @@
     <script src="{{ asset('js/qrcode.min.js') }}"></script>
     <script src="{{ asset('js/html5-qrcode.min.js') }}"></script>
     <script>
-        let posHtml5Scanner = null;
-        let posScannerRunning = false;
+        var posHtml5Scanner = null;
+        var posScannerRunning = false;
 
         function playScanBeep() {
             try {

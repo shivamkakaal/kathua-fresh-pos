@@ -13,7 +13,7 @@
     @endif
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
     <style>
         html, body {
             max-width: 100%;
@@ -75,14 +75,14 @@
         <!-- Navigation Menu -->
         <nav class="flex-1 overflow-y-auto p-2 space-y-0.5 text-xs font-medium">
             <!-- 1. Dashboard -->
-            <a href="{{ route('dashboard') }}"
+            <a href="{{ route('dashboard') }}" wire:navigate.hover
                class="flex items-center gap-2.5 px-2.5 py-1.5 rounded transition-colors {{ request()->routeIs('dashboard') ? 'bg-emerald-50 text-emerald-700 font-semibold' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900' }}">
                 <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"></path></svg>
                 Dashboard
             </a>
 
             <!-- 2. POS Billing -->
-            <a href="{{ route('pos') }}"
+            <a href="{{ route('pos') }}" wire:navigate.hover
                class="flex items-center justify-between px-2.5 py-1.5 rounded transition-colors {{ request()->routeIs('pos') ? 'bg-emerald-600 text-white font-semibold' : 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100 font-semibold border border-emerald-200' }}">
                 <div class="flex items-center gap-2.5">
                     <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z"></path></svg>
@@ -92,25 +92,42 @@
             </a>
 
             @php
-                $sidebarMetrics = \Illuminate\Support\Facades\DB::query()
-                    ->selectSub(
-                        \App\Models\Product::whereColumn('current_stock', '<=', 'min_stock_alert')
-                            ->where('is_active', true)
-                            ->selectRaw('count(*)'),
-                        'low_stock_count'
-                    )
-                    ->selectSub(
-                        \App\Models\Customer::where('current_balance', '>', 0)
-                            ->selectRaw('coalesce(sum(current_balance), 0)'),
-                        'total_udhaar'
-                    )
-                    ->first();
-                $lowStockCount = (int) ($sidebarMetrics->low_stock_count ?? 0);
-                $totalUdhaar = (float) ($sidebarMetrics->total_udhaar ?? 0);
+                $fetchSidebarMetrics = function (): array {
+                    $metrics = \Illuminate\Support\Facades\DB::query()
+                        ->selectSub(
+                            \App\Models\Product::whereColumn('current_stock', '<=', 'min_stock_alert')
+                                ->where('is_active', true)
+                                ->selectRaw('count(*)'),
+                            'low_stock_count'
+                        )
+                        ->selectSub(
+                            \App\Models\Customer::where('current_balance', '>', 0)
+                                ->selectRaw('coalesce(sum(current_balance), 0)'),
+                            'total_udhaar'
+                        )
+                        ->first();
+
+                    return [
+                        'low_stock_count' => (int) ($metrics->low_stock_count ?? 0),
+                        'total_udhaar' => (float) ($metrics->total_udhaar ?? 0),
+                    ];
+                };
+
+                if (app()->runningUnitTests()) {
+                    $sidebarMetrics = $fetchSidebarMetrics();
+                } else {
+                    try {
+                        $sidebarMetrics = \Illuminate\Support\Facades\Cache::store('file')->remember('sidebar_metrics_v1', 20, $fetchSidebarMetrics);
+                    } catch (\Throwable) {
+                        $sidebarMetrics = $fetchSidebarMetrics();
+                    }
+                }
+                $lowStockCount = $sidebarMetrics['low_stock_count'];
+                $totalUdhaar = $sidebarMetrics['total_udhaar'];
             @endphp
 
             <!-- 3. Sales -->
-            <a href="{{ route('sales.index') }}"
+            <a href="{{ route('sales.index') }}" wire:navigate.hover
                class="flex items-center gap-2.5 px-2.5 py-1.5 rounded transition-colors {{ request()->routeIs('sales.*') ? 'bg-emerald-50 text-emerald-700 font-semibold' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900' }}">
                 <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01"></path></svg>
                 Sales Invoices
@@ -118,7 +135,7 @@
 
             <!-- 4. Products -->
             @if(auth()->user()->canAccess('products'))
-            <a href="{{ route('products.index') }}"
+            <a href="{{ route('products.index') }}" wire:navigate.hover
                class="flex items-center gap-2.5 px-2.5 py-1.5 rounded transition-colors {{ request()->routeIs('products.*') ? 'bg-emerald-50 text-emerald-700 font-semibold' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900' }}">
                 <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"></path></svg>
                 Products
@@ -127,7 +144,7 @@
 
             <!-- 5. Categories -->
             @if(auth()->user()->canAccess('categories'))
-            <a href="{{ route('categories.index') }}"
+            <a href="{{ route('categories.index') }}" wire:navigate.hover
                class="flex items-center gap-2.5 px-2.5 py-1.5 rounded transition-colors {{ request()->routeIs('categories.*') ? 'bg-emerald-50 text-emerald-700 font-semibold' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900' }}">
                 <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z"></path></svg>
                 Categories
@@ -136,7 +153,7 @@
 
             <!-- 6. Inventory -->
             @if(auth()->user()->canAccess('inventory'))
-            <a href="{{ route('inventory.index') }}"
+            <a href="{{ route('inventory.index') }}" wire:navigate.hover
                class="flex items-center justify-between px-2.5 py-1.5 rounded transition-colors {{ request()->routeIs('inventory.*') ? 'bg-emerald-50 text-emerald-700 font-semibold' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900' }}">
                 <div class="flex items-center gap-2.5">
                     <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4m0 5c0 2.21-3.582 4-8 4s-8-1.79-8-4"></path></svg>
@@ -150,7 +167,7 @@
 
             <!-- 7. Purchases -->
             @if(auth()->user()->canAccess('purchases'))
-            <a href="{{ route('purchases.index') }}"
+            <a href="{{ route('purchases.index') }}" wire:navigate.hover
                class="flex items-center gap-2.5 px-2.5 py-1.5 rounded transition-colors {{ request()->routeIs('purchases.*') ? 'bg-emerald-50 text-emerald-700 font-semibold' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900' }}">
                 <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"></path></svg>
                 Purchases
@@ -159,7 +176,7 @@
 
             <!-- 8. Suppliers -->
             @if(auth()->user()->canAccess('suppliers'))
-            <a href="{{ route('suppliers.index') }}"
+            <a href="{{ route('suppliers.index') }}" wire:navigate.hover
                class="flex items-center gap-2.5 px-2.5 py-1.5 rounded transition-colors {{ request()->routeIs('suppliers.*') ? 'bg-emerald-50 text-emerald-700 font-semibold' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900' }}">
                 <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"></path></svg>
                 Suppliers
@@ -167,14 +184,14 @@
             @endif
 
             <!-- 9. Customers -->
-            <a href="{{ route('customers.index') }}"
+            <a href="{{ route('customers.index') }}" wire:navigate.hover
                class="flex items-center gap-2.5 px-2.5 py-1.5 rounded transition-colors {{ request()->routeIs('customers.*') ? 'bg-emerald-50 text-emerald-700 font-semibold' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900' }}">
                 <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"></path></svg>
                 Customers
             </a>
 
             <!-- 10. Udhaar / Khata -->
-            <a href="{{ route('udhaar.index') }}"
+            <a href="{{ route('udhaar.index') }}" wire:navigate.hover
                class="flex items-center justify-between px-2.5 py-1.5 rounded transition-colors {{ request()->routeIs('udhaar.*') ? 'bg-emerald-50 text-emerald-700 font-semibold' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900' }}">
                 <div class="flex items-center gap-2.5">
                     <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
@@ -186,7 +203,7 @@
             </a>
 
             <!-- 11. Returns -->
-            <a href="{{ route('returns.index') }}"
+            <a href="{{ route('returns.index') }}" wire:navigate.hover
                class="flex items-center gap-2.5 px-2.5 py-1.5 rounded transition-colors {{ request()->routeIs('returns.*') ? 'bg-emerald-50 text-emerald-700 font-semibold' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900' }}">
                 <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16 15v-1a4 4 0 00-4-4H4m0 0l3-3m-3 3l3 3m5 4v1a4 4 0 004 4h8m0 0l-3-3m3 3l-3 3"></path></svg>
                 Returns
@@ -194,7 +211,7 @@
 
             <!-- 11b. Cash Drawer / Shift Tally -->
             @if(auth()->user()->canAccess('shifts'))
-            <a href="{{ route('shifts.index') }}"
+            <a href="{{ route('shifts.index') }}" wire:navigate.hover
                class="flex items-center gap-2.5 px-2.5 py-1.5 rounded transition-colors {{ request()->routeIs('shifts.*') ? 'bg-emerald-50 text-emerald-700 font-semibold' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900' }}">
                 <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
                 Galla / Shifts
@@ -203,7 +220,7 @@
 
             <!-- 12. Expenses -->
             @if(auth()->user()->canAccess('expenses'))
-            <a href="{{ route('expenses.index') }}"
+            <a href="{{ route('expenses.index') }}" wire:navigate.hover
                class="flex items-center gap-2.5 px-2.5 py-1.5 rounded transition-colors {{ request()->routeIs('expenses.*') ? 'bg-emerald-50 text-emerald-700 font-semibold' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900' }}">
                 <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z"></path></svg>
                 Expenses
@@ -212,7 +229,7 @@
 
             <!-- 13. Payments -->
             @if(auth()->user()->canAccess('payments'))
-            <a href="{{ route('payments.index') }}"
+            <a href="{{ route('payments.index') }}" wire:navigate.hover
                class="flex items-center gap-2.5 px-2.5 py-1.5 rounded transition-colors {{ request()->routeIs('payments.*') ? 'bg-emerald-50 text-emerald-700 font-semibold' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900' }}">
                 <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"></path></svg>
                 Payments
@@ -221,7 +238,7 @@
 
             <!-- 14. Reports -->
             @if(auth()->user()->canAccess('reports'))
-            <a href="{{ route('reports.index') }}"
+            <a href="{{ route('reports.index') }}" wire:navigate.hover
                class="flex items-center gap-2.5 px-2.5 py-1.5 rounded transition-colors {{ request()->routeIs('reports.*') ? 'bg-emerald-50 text-emerald-700 font-semibold' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900' }}">
                 <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"></path></svg>
                 Reports
@@ -230,7 +247,7 @@
 
             <!-- 15. Users (Admin only) -->
             @if(auth()->user()->canAccess('users'))
-            <a href="{{ route('users.index') }}"
+            <a href="{{ route('users.index') }}" wire:navigate.hover
                class="flex items-center gap-2.5 px-2.5 py-1.5 rounded transition-colors {{ request()->routeIs('users.*') ? 'bg-emerald-50 text-emerald-700 font-semibold' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900' }}">
                 <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"></path></svg>
                 Users & Roles
@@ -239,7 +256,7 @@
 
             <!-- 16. Settings (Admin only) -->
             @if(auth()->user()->canAccess('settings'))
-            <a href="{{ route('settings.index') }}"
+            <a href="{{ route('settings.index') }}" wire:navigate.hover
                class="flex items-center gap-2.5 px-2.5 py-1.5 rounded transition-colors {{ request()->routeIs('settings.*') ? 'bg-emerald-50 text-emerald-700 font-semibold' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900' }}">
                 <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
                 Shop Settings
@@ -340,30 +357,30 @@
 
     <!-- Mobile Bottom Navigation Bar (Android & iOS) -->
     <nav class="lg:hidden fixed bottom-0 inset-x-0 z-20 bg-white border-t border-slate-200 grid grid-cols-5 safe-bottom no-print shadow-[0_-2px_10px_rgba(0,0,0,0.04)]">
-        <a href="{{ route('dashboard') }}"
+        <a href="{{ route('dashboard') }}" wire:navigate.hover
            class="flex flex-col items-center justify-center py-2 text-[10px] font-medium {{ request()->routeIs('dashboard') ? 'text-emerald-700 font-semibold' : 'text-slate-500' }}">
             <svg class="w-5 h-5 mb-0.5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"></path></svg>
             Home
         </a>
-        <a href="{{ route('pos') }}"
+        <a href="{{ route('pos') }}" wire:navigate.hover
            class="flex flex-col items-center justify-center py-2 text-[10px] font-semibold {{ request()->routeIs('pos') ? 'text-emerald-700 bg-emerald-50/70' : 'text-emerald-600' }}">
             <svg class="w-5 h-5 mb-0.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z"></path></svg>
             POS Bill
         </a>
         @if(auth()->user()->canAccess('products'))
-        <a href="{{ route('products.index') }}"
+        <a href="{{ route('products.index') }}" wire:navigate.hover
            class="flex flex-col items-center justify-center py-2 text-[10px] font-medium {{ request()->routeIs('products.*') ? 'text-emerald-700 font-semibold' : 'text-slate-500' }}">
             <svg class="w-5 h-5 mb-0.5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"></path></svg>
             Products
         </a>
         @else
-        <a href="{{ route('sales.index') }}"
+        <a href="{{ route('sales.index') }}" wire:navigate.hover
            class="flex flex-col items-center justify-center py-2 text-[10px] font-medium {{ request()->routeIs('sales.*') ? 'text-emerald-700 font-semibold' : 'text-slate-500' }}">
             <svg class="w-5 h-5 mb-0.5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"></path></svg>
             Sales
         </a>
         @endif
-        <a href="{{ route('udhaar.index') }}"
+        <a href="{{ route('udhaar.index') }}" wire:navigate.hover
            class="flex flex-col items-center justify-center py-2 text-[10px] font-medium {{ request()->routeIs('udhaar.*') ? 'text-emerald-700 font-semibold' : 'text-slate-500' }}">
             <svg class="w-5 h-5 mb-0.5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
             Khata
@@ -390,16 +407,23 @@
             }
         }
 
-        document.addEventListener('keydown', function(e) {
-            if (e.key === 'Escape') {
-                toggleMobileMenu(false);
-            }
-            // F2 key to trigger POS anywhere
-            if (e.key === 'F2') {
-                e.preventDefault();
-                window.location.href = "{{ route('pos') }}";
-            }
-        });
+        if (!window.__kiranaGlobalShortcutsBound) {
+            window.__kiranaGlobalShortcutsBound = true;
+            document.addEventListener('keydown', function(e) {
+                if (e.key === 'Escape') {
+                    toggleMobileMenu(false);
+                }
+                // F2 key to trigger POS anywhere
+                if (e.key === 'F2') {
+                    e.preventDefault();
+                    if (window.Livewire && typeof window.Livewire.navigate === 'function') {
+                        window.Livewire.navigate("{{ route('pos') }}");
+                    } else {
+                        window.location.href = "{{ route('pos') }}";
+                    }
+                }
+            });
+        }
     </script>
 
     @include('partials.pwa-scripts')

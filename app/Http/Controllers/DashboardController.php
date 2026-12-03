@@ -17,72 +17,102 @@ class DashboardController extends Controller
     public function index()
     {
         $today = Carbon::today();
+        $todayStr = $today->toDateString();
         $monthStart = $today->copy()->startOfMonth();
         $sixMonthsStart = Carbon::now()->subMonths(5)->startOfMonth();
-
-        // 1. Today's total sales (single aggregate query)
-        $todaySalesRow = Sale::whereDate('sale_date', $today)
-            ->where('status', 'completed')
-            ->selectRaw('COUNT(*) as cnt, COALESCE(SUM(grand_total), 0) as total')
-            ->first();
-        $todaySalesAmount = (float) ($todaySalesRow->total ?? 0);
-        $todaySalesCount = (int) ($todaySalesRow->cnt ?? 0);
-
-        // 2. Today's total purchases
-        $todayPurchasesAmount = (float) Purchase::whereDate('purchase_date', $today)
-            ->where('status', '!=', 'cancelled')
-            ->sum('grand_total');
-
-        // 3. Today's estimated gross profit (single aggregate join)
-        $cogs = (float) DB::table('sale_items')
-            ->join('sales', 'sales.id', '=', 'sale_items.sale_id')
-            ->whereDate('sales.sale_date', $today)
-            ->where('sales.status', 'completed')
-            ->selectRaw('COALESCE(SUM(sale_items.purchase_cost * sale_items.quantity), 0) as cogs')
-            ->value('cogs');
-        $todayGrossProfit = $todaySalesAmount - $cogs;
-
-        // 4. Today's & Month's expenses (single query)
-        $monthExpenseRows = Expense::whereDate('expense_date', '>=', $monthStart)
-            ->whereDate('expense_date', '<=', $today)
-            ->get(['expense_date', 'amount']);
-        $todayExpenses = (float) $monthExpenseRows
-            ->filter(fn ($e) => $e->expense_date->isSameDay($today))
-            ->sum('amount');
-        $monthExpenses = (float) $monthExpenseRows->sum('amount');
-
-        // 5 & 6. Cash & UPI collected today (single grouped query)
-        $todayPayments = Payment::whereDate('payment_date', $today)
-            ->whereIn('payment_method', ['cash', 'upi'])
-            ->whereIn('type', ['sale_direct', 'customer_collection'])
-            ->selectRaw('payment_method, COALESCE(SUM(amount), 0) as total')
-            ->groupBy('payment_method')
-            ->pluck('total', 'payment_method');
-        $todayCashCollected = (float) ($todayPayments['cash'] ?? 0);
-        $todayUpiCollected = (float) ($todayPayments['upi'] ?? 0);
-
-        // 7. Total customer outstanding (Udhaar)
-        $totalCustomerOutstanding = (float) Customer::where('current_balance', '>', 0)->sum('current_balance');
-
-        // 8. Total supplier outstanding
-        $totalSupplierOutstanding = (float) Supplier::where('current_balance', '>', 0)->sum('current_balance');
-
-        // 9, 10, 11. Product counts (single query)
         $expiryCutoff = $today->copy()->addDays(30)->toDateString();
-        $productStats = Product::where('is_active', true)
-            ->selectRaw(
-                'COUNT(*) as total_count, '
-                .'SUM(CASE WHEN current_stock <= min_stock_alert THEN 1 ELSE 0 END) as low_stock_count, '
-                .'SUM(CASE WHEN expiry_date IS NOT NULL AND expiry_date >= ? AND expiry_date <= ? THEN 1 ELSE 0 END) as expiring_count',
-                [$today->toDateString(), $expiryCutoff]
+
+        // Batch all 14 dashboard scalar KPIs into ONE DB round-trip
+        $kpis = DB::query()
+            ->selectSub(
+                Sale::whereDate('sale_date', $today)->where('status', 'completed')->selectRaw('coalesce(sum(grand_total), 0)'),
+                'today_sales_amount'
+            )
+            ->selectSub(
+                Sale::whereDate('sale_date', $today)->where('status', 'completed')->selectRaw('count(*)'),
+                'today_sales_count'
+            )
+            ->selectSub(
+                Purchase::whereDate('purchase_date', $today)->where('status', '!=', 'cancelled')->selectRaw('coalesce(sum(grand_total), 0)'),
+                'today_purchases_amount'
+            )
+            ->selectSub(
+                DB::table('sale_items')
+                    ->join('sales', 'sales.id', '=', 'sale_items.sale_id')
+                    ->whereDate('sales.sale_date', $today)
+                    ->where('sales.status', 'completed')
+                    ->selectRaw('coalesce(sum(sale_items.purchase_cost * sale_items.quantity), 0)'),
+                'today_cogs'
+            )
+            ->selectSub(
+                Expense::whereDate('expense_date', $today)->selectRaw('coalesce(sum(amount), 0)'),
+                'today_expenses'
+            )
+            ->selectSub(
+                Expense::whereDate('expense_date', '>=', $monthStart)
+                    ->whereDate('expense_date', '<=', $today)
+                    ->selectRaw('coalesce(sum(amount), 0)'),
+                'month_expenses'
+            )
+            ->selectSub(
+                Payment::whereDate('payment_date', $today)
+                    ->where('payment_method', 'cash')
+                    ->whereIn('type', ['sale_direct', 'customer_collection'])
+                    ->selectRaw('coalesce(sum(amount), 0)'),
+                'today_cash_collected'
+            )
+            ->selectSub(
+                Payment::whereDate('payment_date', $today)
+                    ->where('payment_method', 'upi')
+                    ->whereIn('type', ['sale_direct', 'customer_collection'])
+                    ->selectRaw('coalesce(sum(amount), 0)'),
+                'today_upi_collected'
+            )
+            ->selectSub(
+                Customer::where('current_balance', '>', 0)->selectRaw('coalesce(sum(current_balance), 0)'),
+                'total_customer_outstanding'
+            )
+            ->selectSub(
+                Supplier::where('current_balance', '>', 0)->selectRaw('coalesce(sum(current_balance), 0)'),
+                'total_supplier_outstanding'
+            )
+            ->selectSub(
+                Product::where('is_active', true)->selectRaw('count(*)'),
+                'total_products'
+            )
+            ->selectSub(
+                Product::where('is_active', true)->whereColumn('current_stock', '<=', 'min_stock_alert')->selectRaw('count(*)'),
+                'low_stock_products'
+            )
+            ->selectSub(
+                Product::where('is_active', true)
+                    ->whereNotNull('expiry_date')
+                    ->whereDate('expiry_date', '>=', $todayStr)
+                    ->whereDate('expiry_date', '<=', $expiryCutoff)
+                    ->selectRaw('count(*)'),
+                'nearing_expiry_products'
+            )
+            ->selectSub(
+                Customer::where('is_active', true)->selectRaw('count(*)'),
+                'total_customers'
             )
             ->first();
-        $totalProducts = (int) ($productStats->total_count ?? 0);
-        $lowStockProducts = (int) ($productStats->low_stock_count ?? 0);
-        $nearingExpiryProducts = (int) ($productStats->expiring_count ?? 0);
 
-        // 12. Total customers
-        $totalCustomers = Customer::where('is_active', true)->count();
+        $todaySalesAmount = (float) ($kpis->today_sales_amount ?? 0);
+        $todaySalesCount = (int) ($kpis->today_sales_count ?? 0);
+        $todayPurchasesAmount = (float) ($kpis->today_purchases_amount ?? 0);
+        $cogs = (float) ($kpis->today_cogs ?? 0);
+        $todayGrossProfit = $todaySalesAmount - $cogs;
+        $todayExpenses = (float) ($kpis->today_expenses ?? 0);
+        $monthExpenses = (float) ($kpis->month_expenses ?? 0);
+        $todayCashCollected = (float) ($kpis->today_cash_collected ?? 0);
+        $todayUpiCollected = (float) ($kpis->today_upi_collected ?? 0);
+        $totalCustomerOutstanding = (float) ($kpis->total_customer_outstanding ?? 0);
+        $totalSupplierOutstanding = (float) ($kpis->total_supplier_outstanding ?? 0);
+        $totalProducts = (int) ($kpis->total_products ?? 0);
+        $lowStockProducts = (int) ($kpis->low_stock_products ?? 0);
+        $nearingExpiryProducts = (int) ($kpis->nearing_expiry_products ?? 0);
+        $totalCustomers = (int) ($kpis->total_customers ?? 0);
 
         // 13. Recent sales (latest 5)
         $recentSales = Sale::with('customer', 'user')
