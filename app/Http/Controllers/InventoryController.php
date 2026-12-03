@@ -2,12 +2,12 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
 use App\Models\Product;
-use App\Models\StockMovement;
 use App\Models\StockAdjustment;
-use Illuminate\Support\Facades\DB;
+use App\Models\StockMovement;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 
 class InventoryController extends Controller
 {
@@ -19,8 +19,8 @@ class InventoryController extends Controller
             $search = trim($request->search);
             $query->where(function ($q) use ($search) {
                 $q->where('name', 'like', "%{$search}%")
-                  ->orWhere('sku', 'like', "%{$search}%")
-                  ->orWhere('barcode', 'like', "%{$search}%");
+                    ->orWhere('sku', 'like', "%{$search}%")
+                    ->orWhere('barcode', 'like', "%{$search}%");
             });
         }
 
@@ -36,16 +36,26 @@ class InventoryController extends Controller
 
         $products = $query->orderBy('name')->paginate(20)->withQueryString();
 
-        // Stock valuation
-        $allProducts = Product::where('is_active', true)->get();
-        $totalValuation = $allProducts->sum(function ($p) {
-            return (float) $p->current_stock * (float) $p->purchase_price;
-        });
+        // Stock valuation and counts in a single aggregated query
+        $todayStr = today()->toDateString();
+        $next30Str = today()->addDays(30)->toDateString();
 
-        $lowStockCount = Product::whereColumn('current_stock', '<=', 'min_stock_alert')->where('is_active', true)->count();
-        $outOfStockCount = Product::where('current_stock', '<=', 0)->where('is_active', true)->count();
-        $expiredCount = Product::where('expiry_date', '<', today())->where('is_active', true)->count();
-        $nearingExpiryCount = Product::whereBetween('expiry_date', [today(), today()->addDays(30)])->where('is_active', true)->count();
+        $inventoryStats = Product::where('is_active', true)
+            ->selectRaw(
+                'coalesce(sum(current_stock * purchase_price), 0) as total_valuation,
+                 sum(case when current_stock <= min_stock_alert then 1 else 0 end) as low_stock_count,
+                 sum(case when current_stock <= 0 then 1 else 0 end) as out_of_stock_count,
+                 sum(case when expiry_date is not null and expiry_date < ? then 1 else 0 end) as expired_count,
+                 sum(case when expiry_date is not null and expiry_date between ? and ? then 1 else 0 end) as expiring_count',
+                [$todayStr, $todayStr, $next30Str]
+            )
+            ->first();
+
+        $totalValuation = (float) ($inventoryStats->total_valuation ?? 0);
+        $lowStockCount = (int) ($inventoryStats->low_stock_count ?? 0);
+        $outOfStockCount = (int) ($inventoryStats->out_of_stock_count ?? 0);
+        $expiredCount = (int) ($inventoryStats->expired_count ?? 0);
+        $nearingExpiryCount = (int) ($inventoryStats->expiring_count ?? 0);
         $expiringCount = $nearingExpiryCount;
 
         // Recent stock movements
@@ -89,7 +99,7 @@ class InventoryController extends Controller
             $product->current_stock = $stockAfter;
             $product->save();
 
-            $adjNo = 'ADJ-' . strtoupper(uniqid());
+            $adjNo = 'ADJ-'.strtoupper(uniqid());
 
             StockAdjustment::create([
                 'adjustment_no' => $adjNo,
@@ -116,14 +126,16 @@ class InventoryController extends Controller
                 'total_value' => abs($qtyChange) * (float) $product->purchase_price,
                 'batch_number' => $product->batch_number,
                 'movement_date' => now(),
-                'notes' => $request->type . ': ' . $request->reason,
+                'notes' => $request->type.': '.$request->reason,
             ]);
 
             DB::commit();
+
             return back()->with('success', "Stock adjusted for '{$product->name}'. New stock: {$stockAfter} {$product->unit}");
         } catch (\Exception $e) {
             DB::rollBack();
-            return back()->with('error', 'Failed to adjust stock: ' . $e->getMessage());
+
+            return back()->with('error', 'Failed to adjust stock: '.$e->getMessage());
         }
     }
 

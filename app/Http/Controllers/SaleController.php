@@ -2,16 +2,15 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
-use App\Models\Sale;
-use App\Models\Product;
-use App\Models\StockMovement;
 use App\Models\Customer;
 use App\Models\CustomerLedger;
-use App\Models\Payment;
+use App\Models\Product;
+use App\Models\Sale;
 use App\Models\Setting;
-use Illuminate\Support\Facades\DB;
+use App\Models\StockMovement;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 
 class SaleController extends Controller
 {
@@ -23,10 +22,10 @@ class SaleController extends Controller
             $search = trim($request->search);
             $query->where(function ($q) use ($search) {
                 $q->where('invoice_no', 'like', "%{$search}%")
-                  ->orWhereHas('customer', function ($cq) use ($search) {
-                      $cq->where('name', 'like', "%{$search}%")
-                         ->orWhere('mobile', 'like', "%{$search}%");
-                  });
+                    ->orWhereHas('customer', function ($cq) use ($search) {
+                        $cq->where('name', 'like', "%{$search}%")
+                            ->orWhere('mobile', 'like', "%{$search}%");
+                    });
             });
         }
 
@@ -48,8 +47,21 @@ class SaleController extends Controller
 
         $sales = $query->latest('sale_date')->paginate(15)->withQueryString();
 
-        $todayTotal = Sale::whereDate('sale_date', today())->where('status', 'completed')->sum('grand_total');
-        $monthTotal = Sale::whereMonth('sale_date', now()->month)->whereYear('sale_date', now()->year)->where('status', 'completed')->sum('grand_total');
+        $saleTotals = DB::query()
+            ->selectSub(
+                Sale::whereDate('sale_date', today())->where('status', 'completed')->selectRaw('coalesce(sum(grand_total), 0)'),
+                'today_total'
+            )
+            ->selectSub(
+                Sale::whereMonth('sale_date', now()->month)
+                    ->whereYear('sale_date', now()->year)
+                    ->where('status', 'completed')
+                    ->selectRaw('coalesce(sum(grand_total), 0)'),
+                'month_total'
+            )
+            ->first();
+        $todayTotal = (float) ($saleTotals->today_total ?? 0);
+        $monthTotal = (float) ($saleTotals->month_total ?? 0);
 
         return view('sales.index', compact('sales', 'todayTotal', 'monthTotal'));
     }
@@ -57,6 +69,7 @@ class SaleController extends Controller
     public function show($id)
     {
         $sale = Sale::with('customer', 'user', 'items.product', 'payments', 'returns')->findOrFail($id);
+
         return view('sales.show', compact('sale'));
     }
 
@@ -106,7 +119,7 @@ class SaleController extends Controller
                             'unit_cost' => $product->purchase_price,
                             'total_value' => $stockChange * (float) $product->purchase_price,
                             'movement_date' => now(),
-                            'notes' => 'Sale cancelled: ' . $sale->invoice_no,
+                            'notes' => 'Sale cancelled: '.$sale->invoice_no,
                         ]);
                     }
                 }
@@ -129,20 +142,22 @@ class SaleController extends Controller
                         'credit' => (float) $sale->due_amount,
                         'balance' => $newBalance,
                         'payment_method' => 'reversal',
-                        'description' => 'Invoice cancelled: ' . $sale->invoice_no,
+                        'description' => 'Invoice cancelled: '.$sale->invoice_no,
                     ]);
                 }
             }
 
             $sale->status = 'cancelled';
-            $sale->notes = ($sale->notes ? $sale->notes . "\n" : '') . 'Cancelled by user ' . (Auth::user()->name ?? 'Admin') . ' on ' . now();
+            $sale->notes = ($sale->notes ? $sale->notes."\n" : '').'Cancelled by user '.(Auth::user()->name ?? 'Admin').' on '.now();
             $sale->save();
 
             DB::commit();
-            return back()->with('success', 'Sale invoice #' . $sale->invoice_no . ' cancelled and inventory restored.');
+
+            return back()->with('success', 'Sale invoice #'.$sale->invoice_no.' cancelled and inventory restored.');
         } catch (\Exception $e) {
             DB::rollBack();
-            return back()->with('error', 'Failed to cancel sale: ' . $e->getMessage());
+
+            return back()->with('error', 'Failed to cancel sale: '.$e->getMessage());
         }
     }
 }

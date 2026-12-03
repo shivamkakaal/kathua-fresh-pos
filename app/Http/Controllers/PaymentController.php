@@ -2,9 +2,9 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
 use App\Models\Payment;
 use Carbon\Carbon;
+use Illuminate\Http\Request;
 
 class PaymentController extends Controller
 {
@@ -28,23 +28,19 @@ class PaymentController extends Controller
 
         // Today's summary
         $today = Carbon::today();
-        $todayCashIn = Payment::whereDate('payment_date', $today)
-            ->where('payment_method', 'cash')
-            ->whereIn('type', ['sale_direct', 'customer_collection'])
-            ->sum('amount');
+        $todaySummary = Payment::whereDate('payment_date', $today)
+            ->selectRaw("
+                coalesce(sum(case when payment_method = 'cash' and type in ('sale_direct', 'customer_collection') then amount else 0 end), 0) as cash_in,
+                coalesce(sum(case when payment_method = 'upi' and type in ('sale_direct', 'customer_collection') then amount else 0 end), 0) as upi_in,
+                coalesce(sum(case when type in ('sale_direct', 'customer_collection') then amount else 0 end), 0) as total_in,
+                coalesce(sum(case when type in ('supplier_payout', 'purchase_direct', 'expense_payment', 'sale_refund') then amount else 0 end), 0) as total_out
+            ")
+            ->first();
 
-        $todayUpiIn = Payment::whereDate('payment_date', $today)
-            ->where('payment_method', 'upi')
-            ->whereIn('type', ['sale_direct', 'customer_collection'])
-            ->sum('amount');
-
-        $todayTotalIn = Payment::whereDate('payment_date', $today)
-            ->whereIn('type', ['sale_direct', 'customer_collection'])
-            ->sum('amount');
-
-        $todayTotalOut = Payment::whereDate('payment_date', $today)
-            ->whereIn('type', ['supplier_payout', 'purchase_direct', 'expense_payment', 'sale_refund'])
-            ->sum('amount');
+        $todayCashIn = (float) ($todaySummary->cash_in ?? 0);
+        $todayUpiIn = (float) ($todaySummary->upi_in ?? 0);
+        $todayTotalIn = (float) ($todaySummary->total_in ?? 0);
+        $todayTotalOut = (float) ($todaySummary->total_out ?? 0);
 
         return view('payments.index', compact(
             'payments',

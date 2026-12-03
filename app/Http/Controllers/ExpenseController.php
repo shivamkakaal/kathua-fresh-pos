@@ -2,11 +2,12 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
 use App\Models\Expense;
 use App\Models\ExpenseCategory;
 use App\Models\Payment;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 
 class ExpenseController extends Controller
 {
@@ -29,8 +30,20 @@ class ExpenseController extends Controller
         $expenses = $query->latest('expense_date')->paginate(15)->withQueryString();
         $categories = ExpenseCategory::where('is_active', true)->orderBy('name')->get();
 
-        $todayTotal = Expense::whereDate('expense_date', today())->sum('amount');
-        $monthTotal = Expense::whereMonth('expense_date', now()->month)->whereYear('expense_date', now()->year)->sum('amount');
+        $expenseTotals = DB::query()
+            ->selectSub(
+                Expense::whereDate('expense_date', today())->selectRaw('coalesce(sum(amount), 0)'),
+                'today_total'
+            )
+            ->selectSub(
+                Expense::whereMonth('expense_date', now()->month)
+                    ->whereYear('expense_date', now()->year)
+                    ->selectRaw('coalesce(sum(amount), 0)'),
+                'month_total'
+            )
+            ->first();
+        $todayTotal = (float) ($expenseTotals->today_total ?? 0);
+        $monthTotal = (float) ($expenseTotals->month_total ?? 0);
 
         return view('expenses.index', compact('expenses', 'categories', 'todayTotal', 'monthTotal'));
     }
@@ -51,7 +64,7 @@ class ExpenseController extends Controller
 
         // Record unified payment transaction
         Payment::create([
-            'payment_no' => 'PAY-EXP-' . rand(1000, 9999),
+            'payment_no' => 'PAY-EXP-'.rand(1000, 9999),
             'type' => 'expense_payment',
             'payment_date' => $expense->expense_date,
             'expense_id' => $expense->id,
@@ -61,13 +74,14 @@ class ExpenseController extends Controller
             'notes' => $expense->title,
         ]);
 
-        return back()->with('success', "Expense of ₹" . number_format($expense->amount, 2) . " recorded.");
+        return back()->with('success', 'Expense of ₹'.number_format($expense->amount, 2).' recorded.');
     }
 
     public function destroy(Expense $expense)
     {
         Payment::where('expense_id', $expense->id)->delete();
         $expense->delete();
+
         return back()->with('success', 'Expense record deleted.');
     }
 }

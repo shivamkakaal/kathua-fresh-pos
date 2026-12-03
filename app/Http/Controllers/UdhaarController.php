@@ -2,11 +2,9 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
 use App\Models\Customer;
-use App\Models\CustomerLedger;
 use App\Models\Setting;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Http\Request;
 
 class UdhaarController extends Controller
 {
@@ -18,13 +16,16 @@ class UdhaarController extends Controller
             $search = trim($request->search);
             $query->where(function ($q) use ($search) {
                 $q->where('name', 'like', "%{$search}%")
-                  ->orWhere('mobile', 'like', "%{$search}%");
+                    ->orWhere('mobile', 'like', "%{$search}%");
             });
         }
 
         $customers = $query->orderByDesc('current_balance')->paginate(20)->withQueryString();
-        $totalUdhaar = Customer::where('current_balance', '>', 0)->sum('current_balance');
-        $customerCount = Customer::where('current_balance', '>', 0)->count();
+        $udhaarStats = Customer::where('current_balance', '>', 0)
+            ->selectRaw('coalesce(sum(current_balance), 0) as total_udhaar, count(*) as customer_count')
+            ->first();
+        $totalUdhaar = (float) ($udhaarStats->total_udhaar ?? 0);
+        $customerCount = (int) ($udhaarStats->customer_count ?? 0);
 
         return view('udhaar.index', compact('customers', 'totalUdhaar', 'customerCount'));
     }
@@ -43,7 +44,7 @@ class UdhaarController extends Controller
         $customer = Customer::findOrFail($id);
         $cleanPhone = preg_replace('/[^0-9]/', '', $customer->mobile);
         if (strlen($cleanPhone) === 10) {
-            $cleanPhone = '91' . $cleanPhone;
+            $cleanPhone = '91'.$cleanPhone;
         }
 
         $template = Setting::get('whatsapp_template', 'Dear {customer_name}, your outstanding udhaar balance at {shop_name} is ₹{balance}. Please pay via UPI or at the shop. Thank you!');
@@ -55,7 +56,8 @@ class UdhaarController extends Controller
             $template
         );
 
-        $url = 'https://wa.me/' . $cleanPhone . '?text=' . rawurlencode($message);
+        $url = 'https://wa.me/'.$cleanPhone.'?text='.rawurlencode($message);
+
         return redirect()->away($url);
     }
 }

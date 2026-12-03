@@ -92,8 +92,21 @@
             </a>
 
             @php
-                $lowStockCount = \App\Models\Product::whereColumn('current_stock', '<=', 'min_stock_alert')->where('is_active', true)->count();
-                $totalUdhaar = \App\Models\Customer::where('current_balance', '>', 0)->sum('current_balance');
+                $sidebarMetrics = \Illuminate\Support\Facades\DB::query()
+                    ->selectSub(
+                        \App\Models\Product::whereColumn('current_stock', '<=', 'min_stock_alert')
+                            ->where('is_active', true)
+                            ->selectRaw('count(*)'),
+                        'low_stock_count'
+                    )
+                    ->selectSub(
+                        \App\Models\Customer::where('current_balance', '>', 0)
+                            ->selectRaw('coalesce(sum(current_balance), 0)'),
+                        'total_udhaar'
+                    )
+                    ->first();
+                $lowStockCount = (int) ($sidebarMetrics->low_stock_count ?? 0);
+                $totalUdhaar = (float) ($sidebarMetrics->total_udhaar ?? 0);
             @endphp
 
             <!-- 3. Sales -->

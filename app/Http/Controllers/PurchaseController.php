@@ -2,16 +2,16 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
+use App\Models\Payment;
+use App\Models\Product;
 use App\Models\Purchase;
 use App\Models\PurchaseItem;
-use App\Models\Supplier;
-use App\Models\Product;
 use App\Models\StockMovement;
+use App\Models\Supplier;
 use App\Models\SupplierLedger;
-use App\Models\Payment;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 
 class PurchaseController extends Controller
 {
@@ -23,10 +23,10 @@ class PurchaseController extends Controller
             $search = trim($request->search);
             $query->where(function ($q) use ($search) {
                 $q->where('purchase_no', 'like', "%{$search}%")
-                  ->orWhere('supplier_invoice_no', 'like', "%{$search}%")
-                  ->orWhereHas('supplier', function ($sq) use ($search) {
-                      $sq->where('name', 'like', "%{$search}%");
-                  });
+                    ->orWhere('supplier_invoice_no', 'like', "%{$search}%")
+                    ->orWhereHas('supplier', function ($sq) use ($search) {
+                        $sq->where('name', 'like', "%{$search}%");
+                    });
             });
         }
 
@@ -41,8 +41,11 @@ class PurchaseController extends Controller
         $purchases = $query->latest('purchase_date')->paginate(15)->withQueryString();
         $suppliers = Supplier::where('is_active', true)->orderBy('name')->get();
 
-        $totalPurchasesAmount = Purchase::where('status', '!=', 'cancelled')->sum('grand_total');
-        $totalPurchasesDue = Purchase::where('status', '!=', 'cancelled')->sum('due_amount');
+        $purchaseTotals = Purchase::where('status', '!=', 'cancelled')
+            ->selectRaw('coalesce(sum(grand_total), 0) as total_amount, coalesce(sum(due_amount), 0) as total_due')
+            ->first();
+        $totalPurchasesAmount = (float) ($purchaseTotals->total_amount ?? 0);
+        $totalPurchasesDue = (float) ($purchaseTotals->total_due ?? 0);
 
         return view('purchases.index', compact('purchases', 'suppliers', 'totalPurchasesAmount', 'totalPurchasesDue'));
     }
@@ -51,6 +54,7 @@ class PurchaseController extends Controller
     {
         $suppliers = Supplier::where('is_active', true)->orderBy('name')->get();
         $products = Product::where('is_active', true)->orderBy('name')->get();
+
         return view('purchases.create', compact('suppliers', 'products'));
     }
 
@@ -127,7 +131,7 @@ class PurchaseController extends Controller
 
             $year = date('Y');
             $count = Purchase::whereYear('purchase_date', $year)->count() + 1;
-            $purchaseNo = 'PUR-' . $year . '-' . str_pad($count, 4, '0', STR_PAD_LEFT);
+            $purchaseNo = 'PUR-'.$year.'-'.str_pad($count, 4, '0', STR_PAD_LEFT);
 
             // 1. Create Purchase
             $purchase = Purchase::create([
@@ -163,10 +167,10 @@ class PurchaseController extends Controller
 
                     $product->current_stock = $stockAfter;
                     $product->purchase_price = $item['purchase_rate']; // update latest purchase cost
-                    if (!empty($item['expiry_date'])) {
+                    if (! empty($item['expiry_date'])) {
                         $product->expiry_date = $item['expiry_date'];
                     }
-                    if (!empty($item['batch_number'])) {
+                    if (! empty($item['batch_number'])) {
                         $product->batch_number = $item['batch_number'];
                     }
                     $product->save();
@@ -184,7 +188,7 @@ class PurchaseController extends Controller
                         'total_value' => $stockChange * $item['purchase_rate'],
                         'batch_number' => $item['batch_number'] ?? $product->batch_number,
                         'movement_date' => now(),
-                        'notes' => 'Purchase ' . $purchaseNo . ' from supplier',
+                        'notes' => 'Purchase '.$purchaseNo.' from supplier',
                     ]);
                 }
             }
@@ -202,7 +206,7 @@ class PurchaseController extends Controller
                     'credit' => $grandTotal,
                     'balance' => $newBal,
                     'payment_method' => 'credit',
-                    'description' => 'Purchase Bill # ' . $purchaseNo,
+                    'description' => 'Purchase Bill # '.$purchaseNo,
                 ]);
 
                 if ($paid > 0) {
@@ -216,11 +220,11 @@ class PurchaseController extends Controller
                         'credit' => 0.00,
                         'balance' => $newBal,
                         'payment_method' => $request->payment_method,
-                        'description' => 'Payment for Bill # ' . $purchaseNo,
+                        'description' => 'Payment for Bill # '.$purchaseNo,
                     ]);
 
                     Payment::create([
-                        'payment_no' => 'PAY-PUR-' . strtoupper(uniqid()),
+                        'payment_no' => 'PAY-PUR-'.strtoupper(uniqid()),
                         'type' => 'purchase_direct',
                         'payment_date' => $request->purchase_date,
                         'supplier_id' => $supplier->id,
@@ -228,7 +232,7 @@ class PurchaseController extends Controller
                         'user_id' => Auth::id() ?? 1,
                         'amount' => $paid,
                         'payment_method' => $request->payment_method,
-                        'notes' => 'Supplier payment for ' . $purchaseNo,
+                        'notes' => 'Supplier payment for '.$purchaseNo,
                     ]);
                 }
 
@@ -237,16 +241,19 @@ class PurchaseController extends Controller
             }
 
             DB::commit();
+
             return redirect()->route('purchases.show', $purchase->id)->with('success', "Purchase '{$purchaseNo}' recorded and stock received.");
         } catch (\Exception $e) {
             DB::rollBack();
-            return back()->with('error', 'Failed to save purchase: ' . $e->getMessage())->withInput();
+
+            return back()->with('error', 'Failed to save purchase: '.$e->getMessage())->withInput();
         }
     }
 
     public function show($id)
     {
         $purchase = Purchase::with('supplier', 'user', 'items.product', 'payments')->findOrFail($id);
+
         return view('purchases.show', compact('purchase'));
     }
 }

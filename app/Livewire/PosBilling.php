@@ -11,6 +11,7 @@ use App\Models\SaleItem;
 use App\Models\Setting;
 use App\Models\StockMovement;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Livewire\Component;
 
@@ -52,7 +53,7 @@ class PosBilling extends Component
 
     public string $receiptType = 'thermal'; // thermal or a4
 
-    // Park / Held bills in session
+    // Park / Held bills in cache so cookie sessions stay small
     public array $heldBills = [];
 
     public function mount()
@@ -62,7 +63,7 @@ class PosBilling extends Component
             $this->customerId = $walkIn->id;
         }
 
-        $this->heldBills = session()->get('pos_held_bills', []);
+        $this->heldBills = Cache::get($this->heldBillsCacheKey(), []);
         $this->receiptType = Setting::get('receipt_format', 'thermal');
     }
 
@@ -472,7 +473,7 @@ class PosBilling extends Component
             return;
         }
 
-        $held = session()->get('pos_held_bills', []);
+        $held = Cache::get($this->heldBillsCacheKey(), []);
         $held[] = [
             'id' => uniqid('hold_'),
             'time' => now()->format('h:i A'),
@@ -484,7 +485,7 @@ class PosBilling extends Component
             'item_count' => count($this->cart),
         ];
 
-        session()->put('pos_held_bills', $held);
+        Cache::forever($this->heldBillsCacheKey(), $held);
         $this->heldBills = $held;
         $this->clearCart();
         session()->flash('pos_success', 'Bill held successfully.');
@@ -492,7 +493,7 @@ class PosBilling extends Component
 
     public function resumeBill(string $holdId)
     {
-        $held = session()->get('pos_held_bills', []);
+        $held = Cache::get($this->heldBillsCacheKey(), []);
         foreach ($held as $key => $bill) {
             if ($bill['id'] === $holdId) {
                 $this->cart = $bill['cart'];
@@ -505,7 +506,7 @@ class PosBilling extends Component
         }
 
         $held = array_values($held);
-        session()->put('pos_held_bills', $held);
+        Cache::forever($this->heldBillsCacheKey(), $held);
         $this->heldBills = $held;
         $this->syncPaidAmount();
         session()->flash('pos_success', 'Held bill resumed.');
@@ -513,7 +514,7 @@ class PosBilling extends Component
 
     public function cancelHeldBill(string $holdId)
     {
-        $held = session()->get('pos_held_bills', []);
+        $held = Cache::get($this->heldBillsCacheKey(), []);
         foreach ($held as $key => $bill) {
             if ($bill['id'] === $holdId) {
                 unset($held[$key]);
@@ -521,9 +522,14 @@ class PosBilling extends Component
             }
         }
         $held = array_values($held);
-        session()->put('pos_held_bills', $held);
+        Cache::forever($this->heldBillsCacheKey(), $held);
         $this->heldBills = $held;
         session()->flash('pos_success', 'Held bill removed.');
+    }
+
+    private function heldBillsCacheKey(): string
+    {
+        return 'pos_held_bills_'.(Auth::id() ?? 'guest');
     }
 
     public function quickCreateCustomer()

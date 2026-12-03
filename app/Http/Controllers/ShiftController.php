@@ -103,41 +103,28 @@ class ShiftController extends Controller
      */
     private function computeShiftFigures(int $userId, Carbon $from, Carbon $to, float $openingCash): array
     {
-        $cashSales = (float) Payment::where('user_id', $userId)
-            ->where('type', 'sale_direct')
-            ->where('payment_method', 'cash')
+        $paymentSummary = Payment::where('user_id', $userId)
             ->whereBetween('payment_date', [$from, $to])
-            ->sum('amount');
+            ->selectRaw("
+                coalesce(sum(case when type = 'sale_direct' and payment_method = 'cash' then amount else 0 end), 0) as cash_sales,
+                coalesce(sum(case when type = 'customer_collection' and payment_method = 'cash' then amount else 0 end), 0) as udhaar_cash,
+                coalesce(sum(case when type = 'sale_refund' and payment_method = 'cash' then amount else 0 end), 0) as cash_refunds,
+                coalesce(sum(case when type in ('sale_direct', 'customer_collection') and payment_method = 'upi' then amount else 0 end), 0) as upi_total,
+                coalesce(sum(case when type in ('sale_direct', 'customer_collection') and payment_method = 'card' then amount else 0 end), 0) as card_total
+            ")
+            ->first();
 
-        $udhaarCash = (float) Payment::where('user_id', $userId)
-            ->where('type', 'customer_collection')
-            ->where('payment_method', 'cash')
-            ->whereBetween('payment_date', [$from, $to])
-            ->sum('amount');
-
-        $cashRefunds = (float) Payment::where('user_id', $userId)
-            ->where('type', 'sale_refund')
-            ->where('payment_method', 'cash')
-            ->whereBetween('payment_date', [$from, $to])
-            ->sum('amount');
+        $cashSales = (float) ($paymentSummary->cash_sales ?? 0);
+        $udhaarCash = (float) ($paymentSummary->udhaar_cash ?? 0);
+        $cashRefunds = (float) ($paymentSummary->cash_refunds ?? 0);
+        $upiTotal = (float) ($paymentSummary->upi_total ?? 0);
+        $cardTotal = (float) ($paymentSummary->card_total ?? 0);
 
         $cashExpenses = (float) Expense::where('user_id', $userId)
             ->where('payment_method', 'cash')
             ->whereDate('expense_date', '>=', $from->toDateString())
             ->whereDate('expense_date', '<=', $to->toDateString())
             ->whereBetween('created_at', [$from, $to])
-            ->sum('amount');
-
-        $upiTotal = (float) Payment::where('user_id', $userId)
-            ->whereIn('type', ['sale_direct', 'customer_collection'])
-            ->where('payment_method', 'upi')
-            ->whereBetween('payment_date', [$from, $to])
-            ->sum('amount');
-
-        $cardTotal = (float) Payment::where('user_id', $userId)
-            ->whereIn('type', ['sale_direct', 'customer_collection'])
-            ->where('payment_method', 'card')
-            ->whereBetween('payment_date', [$from, $to])
             ->sum('amount');
 
         $expectedCash = round($openingCash + $cashSales + $udhaarCash - $cashRefunds - $cashExpenses, 2);
